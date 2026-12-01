@@ -985,6 +985,54 @@ Console.WriteLine("\n[5y] 슬롯홀 (도금 / 비도금)");
         "Gerber: 도금 슬롯 동박 링 (1.0 + 2×0.4), 마스크 열기");
 }
 
+Console.WriteLine("\n[5z] 핀 사이 통로 (격자에 안 맞게 놓인 2.54mm 헤더)");
+{
+    // 2x20 헤더가 보드 높이를 거의 다 막고 있어서, 왼쪽 R1 → 오른쪽 R2 는 핀 사이로만 지나갈 수 있음.
+    // 헤더 중심을 0.254mm 격자에서 반 칸(0.127) 어긋나게 (핀 사이 가운데도 반 칸 어긋남) → 예전에는 핀 사이 가운데에 격자선이 없어서 실패
+    var chNl = new Netlist { Design = "channel" };
+    List<string> P(int n) => Enumerable.Range(1, n).Select(i => i.ToString()).ToList();
+    chNl.Components.Add(new NlComponent { Ref = "J1", Value = "HDR", Footprint = "HDR2X20", Pins = P(40) });
+    chNl.Components.Add(new NlComponent { Ref = "R1", Value = "1k", Footprint = "R0805", Pins = P(2) });
+    chNl.Components.Add(new NlComponent { Ref = "R2", Value = "1k", Footprint = "R0805", Pins = P(2) });
+    chNl.Nets.Add(new NlNet { Name = "S1", Nodes = { new NlNode { Ref = "R1", Pin = "2" }, new NlNode { Ref = "R2", Pin = "1" } } });
+    for (int i = 1; i <= 20; i++)   // 헤더 핀은 왼쪽 줄·오른쪽 줄끼리 이어진 넷 (장애물 + 자기 배선)
+        chNl.Nets.Add(new NlNet { Name = "H" + i, Nodes = { new NlNode { Ref = "J1", Pin = (2 * i - 1).ToString() }, new NlNode { Ref = "J1", Pin = (2 * i).ToString() } } });
+    Board Make(double hx, double hy)
+    {
+        var hb = Board.Create(chNl); hb.Width = 40; hb.Height = 51.6;   // 헤더 위아래로는 못 돌아감
+        void At(string rf, double x, double y) { var cc = hb.Components.First(c => c.Ref == rf); cc.X = x; cc.Y = y; cc.Rot = 0; cc.Locked = true; }
+        At("J1", hx, hy); At("R1", 6.096, hy + 1.27); At("R2", 33.782, hy + 1.27);   // 저항은 격자 위
+        hb.Rules.PourNets = "";
+        return hb;
+    }
+    int S1Rats(Board bb) => Connectivity.Compute(bb).Rats.Count(rt => bb.NetName(rt.Net) == "S1");
+    bool keep = Router.PinChannels;
+    try
+    {
+        Router.PinChannels = false;
+        var off = Make(20.193, 25.781); Router.RouteAll(off, _ => { });
+        Router.PinChannels = true;
+        var on = Make(20.193, 25.781); var ron = Router.RouteAll(on, _ => { });
+        var dOn = Drc.Run(on);
+        Check(S1Rats(off) > 0, $"예전 방식(통로선 끔): 어긋난 헤더 핀 사이를 못 지나감 (S1 미연결 {S1Rats(off)})");
+        Check(ron.ChannelLines > 0 && S1Rats(on) == 0, $"통로선 켬: 핀 사이로 지나감 (통로선 {ron.ChannelLines}개, S1 미연결 {S1Rats(on)})");
+        Check(!dOn.Any(e => e.Type == "clearance"), "DRC: 핀 사이 트랙 클리어런스 오류 없음 " + string.Join("; ", dOn.Where(e => e.Type == "clearance").Take(3)));
+        // 헤더 핀 줄을 가로지르는 트랙은 두 핀 사이 정가운데 (y = 핀 + 1.27)
+        var j1 = on.AllPads().Where(p => p.Comp.Ref == "J1").ToList();
+        double px1 = j1.Min(p => p.X), px2 = j1.Max(p => p.X);
+        var cross = on.Tracks.Where(t => on.NetName(t.Net) == "S1" && Math.Abs(t.Y1 - t.Y2) < 1e-9 && Math.Min(t.X1, t.X2) <= px1 && Math.Max(t.X1, t.X2) >= px2).ToList();
+        bool mid = cross.Count > 0 && cross.All(t => j1.Any(p => Math.Abs(t.Y1 - (p.Y + 1.27)) < 1e-6));
+        Check(mid, $"S1 이 헤더 두 줄을 한 번에 가로지르는 직선 트랙 = 핀 사이 정가운데 ({string.Join(", ", cross.Select(t => t.Y1.ToString("0.###")))})");
+        // 격자에 맞게 놓은 헤더: 원래 격자선으로 지나가므로 통로선을 더하지 않음, 그래도 연결
+        var al = Make(20.32, 25.908); var ral = Router.RouteAll(al, _ => { });
+        Check(ral.ChannelLines == 0 && S1Rats(al) == 0, $"격자에 맞춘 헤더: 통로선 0개로 그대로 지나감 (통로선 {ral.ChannelLines}, S1 미연결 {S1Rats(al)})");
+        // 같은 보드를 저장했다 다시 불러와 다시 배선해도 같은 결과 (통로선은 패드 위치로만 정해짐)
+        var chRl = Board.Deserialize(on.Serialize()); var chRr = Router.RouteAll(chRl, _ => { });
+        Check(chRr.ChannelLines == ron.ChannelLines && S1Rats(chRl) == 0, "저장 왕복 후 다시 배선해도 같은 통로선, 연결 유지");
+    }
+    finally { Router.PinChannels = keep; }
+}
+
 Console.WriteLine(failures == 0 ? "\n전체 통과" : $"\n실패 {failures}건");
 return failures == 0 ? 0 : 1;
 
