@@ -3,7 +3,7 @@
 OrCAD Capture에서 export한 **EDIF 2.0.0 netlist(.edf)** 를 읽어 PCB 아트웍을 하는 Windows 프로그램입니다. 중심 기능은 **자동배선**입니다.
 브라우저(JavaScript) 버전과 같은 알고리즘을 C#으로 옮겼습니다. 외부 NuGet 패키지는 쓰지 않습니다.
 
-**현재 버전: v0.13.0 (2026-11-13)** — 변경 내역은 [CHANGELOG.md](CHANGELOG.md). 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에서 관리하며 제목 표시줄·툴바에 보입니다.
+**현재 버전: v0.14.0 (2026-12-01)** — 변경 내역은 [CHANGELOG.md](CHANGELOG.md). 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에서 관리하며 제목 표시줄·툴바에 보입니다.
 
 ## 실행
 
@@ -55,8 +55,8 @@ dotnet publish src/yPCBArtwork.App -c Release -r win-x64 --self-contained true -
 
 1. **OrCAD Capture** → `Tools ▸ Create Netlist ▸ Other ▸ EDIF 2 0 0` 로 `.edf` 파일을 만듭니다. 부품에는 `PCB Footprint` 속성을 넣어 두세요.
 2. **EDF 열기**: 부품·넷을 읽고, 풋프린트를 자동으로 만든 뒤 빠른 자동배치까지 합니다. 커넥터를 손으로 놓고 **수동 위치** 로 고정한 뒤 툴바 **자동배치** 를 누르면 정밀 배치를 합니다(아래 '자동배치').
-3. 부품을 드래그해 옮기거나 `R` 로 회전합니다. 중요한 넷은 `W` 로 직접 그립니다(고정 배선).
-4. **자동배선** → **DRC** → **Gerber 출력** 순서로 진행합니다. 결과는 ZIP 파일 하나로 나옵니다.
+3. 부품을 드래그해 옮기거나 `R` 로 회전합니다. 중요한 넷은 `W` 로 직접 그리고, 그린 뒤 `F11` 로 다듬습니다(0/45/90° 로 반듯하게).
+4. **F6 자동배치** → **F7 자동배선** → **F8 DRC** → **F9 Gerber 출력** 순서로 진행합니다 (왼쪽 도구 막대 아이콘도 같음). 결과는 ZIP 파일 하나로 나옵니다. 단축키 전체는 프로그램에서 `Shift+F1`, 자세한 사용법은 `F1` ([docs/사용설명서.md](docs/사용설명서.md)).
    - ZIP 안의 파일: GTL / GBL / GTS / GBS / GTO / GKO + Excellon DRL
 5. 설계규칙(트랙폭, 클리어런스, 비아, 그리드, 비용, 반복 횟수)은 왼쪽 **설계규칙** 탭에서 바꿉니다.
 

@@ -1033,6 +1033,71 @@ Console.WriteLine("\n[5z] 핀 사이 통로 (격자에 안 맞게 놓인 2.54mm 
     finally { Router.PinChannels = keep; }
 }
 
+// 배선 다듬기 (F11): 손으로 그린 계단 배선 → 0/45/90° 로 반듯하게, 쓸모없는 비아 지우기, 연결·간격 유지
+Console.WriteLine("== 배선 다듬기 (TrackTidy)");
+{
+    var bt = b.DeepClone();
+    int Clr(Board x) => Drc.Run(x).Count(e => e.Type != "unrouted");
+    int Unrouted(Board x) => Connectivity.Compute(x).Rats.Count;
+    // 패드 2개짜리 신호 넷 하나를 골라 배선을 지우고 계단 모양으로 다시 그림 (TOP)
+    var net2 = bt.Nets.Where(n => n.Pads.Count == 2 && !bt.IsPowerNet(n)).OrderByDescending(n =>
+    { var a = bt.PadWorld(n.Pads[0].Comp, n.Pads[0].Pad); var c = bt.PadWorld(n.Pads[1].Comp, n.Pads[1].Pad); return Math.Abs(a.X - c.X) + Math.Abs(a.Y - c.Y); }).First();
+    var pa = bt.PadWorld(net2.Pads[0].Comp, net2.Pads[0].Pad); var pb = bt.PadWorld(net2.Pads[1].Comp, net2.Pads[1].Pad);
+    bt.Tracks.RemoveAll(t => t.Net == net2.Id); bt.Vias.RemoveAll(v => v.Net == net2.Id);
+    int n = 8; double sx = (pb.X - pa.X) / n, sy = (pb.Y - pa.Y) / n;
+    var pts = new List<(double x, double y)> { (pa.X, pa.Y) };
+    for (int i = 0; i < n; i++) { var (x, y) = pts[^1]; pts.Add((x + sx, y)); pts.Add((x + sx, y + sy)); }
+    pts[^1] = (pb.X, pb.Y);
+    var mine = new List<Track>();
+    for (int i = 0; i + 1 < pts.Count; i++) { var t = new Track { Net = net2.Id, Layer = 0, W = 0.254, X1 = pts[i].x, Y1 = pts[i].y, X2 = pts[i + 1].x, Y2 = pts[i + 1].y, Locked = true }; bt.Tracks.Add(t); mine.Add(t); }
+    // 계단 가운데에 쓸모없는 비아 (TOP 트랙만 닿음)
+    var mid = pts[pts.Count / 2];
+    bt.Vias.Add(new Via { Net = net2.Id, X = mid.x, Y = mid.y, D = 0.6, Drill = 0.3 });
+    // 겹친 트랙 하나
+    bt.Tracks.Add(new Track { Net = net2.Id, Layer = 0, W = 0.254, X1 = pts[0].x, Y1 = pts[0].y, X2 = pts[1].x, Y2 = pts[1].y });
+    int clr0 = Clr(bt), un0 = Unrouted(bt), tr0 = bt.Tracks.Count(t => t.Net == net2.Id);
+    var res = TrackTidy.Tidy(bt, bt.Tracks.Where(t => t.Net == net2.Id).ToList(), bt.Vias.Where(v => v.Net == net2.Id).ToList());
+    var after = bt.Tracks.Where(t => t.Net == net2.Id).ToList();
+    Check(res.Changed && after.Count < tr0, $"계단 배선 다듬기 ({net2.Name} {pa.Comp.Ref}.{pa.Name}↔{pb.Comp.Ref}.{pb.Name}): {res.Summary()}");
+    Check(after.All(TrackTidy.IsOctilinear), $"다듬은 뒤 모든 선분이 0/45/90° (선분 {after.Count}개)");
+    Check(!bt.Vias.Any(v => v.Net == net2.Id) && res.ViasRemoved == 1, "한쪽 레이어에만 닿은 비아 지움");
+    Check(res.Duplicates >= 1, $"겹친 트랙 지움 ({res.Duplicates})");
+    Check(ManualRoute.Connected(bt, net2.Id, pa.CompIndex, pa.Idx, pb.CompIndex, pb.Idx) && Unrouted(bt) == un0, "다듬은 뒤에도 두 핀이 이어져 있음, 미연결 수 그대로");
+    Check(Clr(bt) <= clr0, $"간격 오류가 늘지 않음 ({clr0} → {Clr(bt)})");
+    Check(after.All(t => t.Locked), "수동(잠금) 배선은 다듬은 뒤에도 잠금 유지");
+    // 다른 배선이 없는 보드에서는 계단이 몇 토막으로 줄어듦 (곧게 펴기)
+    var be = bt.DeepClone();
+    be.Tracks.RemoveAll(t => t.Net == net2.Id); be.Vias.Clear(); be.Tracks.RemoveAll(t => t.Net != net2.Id);
+    foreach (var (x, y, x2, y2) in pts.Zip(pts.Skip(1), (p, q) => (p.x, p.y, q.x, q.y))) be.Tracks.Add(new Track { Net = net2.Id, Layer = 0, W = 0.254, X1 = x, Y1 = y, X2 = x2, Y2 = y2 });
+    int ce = Clr(be);
+    var re = TrackTidy.Tidy(be, be.Tracks.ToList());
+    Check(be.Tracks.Count <= 6 && be.Tracks.All(TrackTidy.IsOctilinear) && Clr(be) <= ce, $"막힌 데 없으면 계단 {pts.Count - 1}토막 → {be.Tracks.Count}토막: {re.Summary()}");
+    var again = TrackTidy.Tidy(bt, after);
+    Check(!again.Changed, "한 번 더 다듬으면 바뀌는 것 없음: " + again.Summary());
+
+    // 스루홀 패드 위 비아는 지움
+    var th = bt.AllPads().First(p => !p.Smd && p.Net != 0);
+    bt.Vias.Add(new Via { Net = th.Net, X = th.X, Y = th.Y, D = 0.6, Drill = 0.3 });
+    var vr = TrackTidy.Tidy(bt, new List<Track>(), new[] { bt.Vias[^1] });
+    Check(vr.ViasRemoved == 1, $"스루홀 패드({th.Comp.Ref}.{th.Name}) 위 비아 지움");
+
+    // 0/45/90° 가 아닌 선분 하나 → 고침 (또는 막혔으면 그대로)
+    var bo = b.DeepClone();
+    var net3 = bo.NetById(net2.Id)!;
+    bo.Tracks.RemoveAll(t => t.Net == net3.Id); bo.Vias.RemoveAll(v => v.Net == net3.Id);
+    bo.Tracks.Add(new Track { Net = net3.Id, Layer = 0, W = 0.254, X1 = pa.X, Y1 = pa.Y, X2 = pb.X, Y2 = pb.Y });
+    int clr3 = Clr(bo);
+    var r3 = TrackTidy.Tidy(bo, bo.Tracks.Where(t => t.Net == net3.Id).ToList());
+    Check(Clr(bo) <= clr3 && ManualRoute.Connected(bo, net3.Id, pa.CompIndex, pa.Idx, pb.CompIndex, pb.Idx), $"비뚤어진 선분 다듬기: {r3.Summary()}, 간격 오류 {clr3} → {Clr(bo)}");
+
+    // 자동배선 보드 전체 다듬기: 간격 오류·미연결이 늘지 않음
+    var ba = b.DeepClone();
+    int ca = Clr(ba), ua = Unrouted(ba);
+    var rAll = TrackTidy.TidyAll(ba);
+    if (ba.Pours.Count > 0) PourFiller.Fill(ba);
+    Check(Clr(ba) <= ca && Unrouted(ba) <= ua, $"보드 전체 다듬기: {rAll.Summary()} — 간격 오류 {ca} → {Clr(ba)}, 미연결 {ua} → {Unrouted(ba)}");
+}
+
 Console.WriteLine(failures == 0 ? "\n전체 통과" : $"\n실패 {failures}건");
 return failures == 0 ? 0 : 1;
 

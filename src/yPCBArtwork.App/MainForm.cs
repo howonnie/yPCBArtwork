@@ -70,7 +70,7 @@ public partial class MainForm : Form
         // ── 파일 ──
         var mFile = Menu("파일", "열기·저장·회로도 다시 읽기·Gerber·인쇄");
         Item(mFile, "EDF 열기…", (_, _) => OpenEdfDialog(), "OrCAD Capture 에서 export 한 EDIF 2.0.0 netlist", "Ctrl+O");
-        Item(mFile, "프로젝트 열기…", (_, _) => OpenProjectDialog());
+        Item(mFile, "프로젝트 열기…", (_, _) => OpenProjectDialog(), null, "Ctrl+Shift+O");
         Item(mFile, "샘플 열기", (_, _) => LoadEdif(Samples.BlinkerEdf(), "blinker.edf (샘플)"));
         MSep(mFile);
         Item(mFile, "저장", (_, _) => Save(), "열어 둔 .ypcb 파일에 그대로 덮어씁니다. 저장 전 내용은 같은 이름의 .bak 파일로 남습니다. 새 프로젝트면 이름을 묻습니다", "Ctrl+S");
@@ -80,12 +80,13 @@ public partial class MainForm : Form
         Item(mFile, "회로도(ysch)에 PCB 변경 저장…", (_, _) => SaveBackToSchematic(), "핀 스왑·채널 스왑·풋프린트 변경을 ySchCAD 회로도(.ysch)에 옮겨 새 파일로 저장합니다. 원래 회로도 파일은 그대로 둡니다");
         Item(mFile, "거버에서 배치 가져오기…", (_, _) => ImportGerberPlacement(), "예전 보드의 거버(TOP/BOTTOM 동박, TOP 솔더마스크)를 읽어 부품을 같은 자리·방향에 놓습니다. 부품 번호가 달라도 동박 연결(넷)로 맞춥니다");
         MSep(mFile);
-        Item(mFile, "Gerber 출력…", (_, _) => ExportGerber());
+        Item(mFile, "Gerber 출력…", (_, _) => ExportGerber(), null, "F9");
         Item(mFile, "인쇄…", (_, _) => ShowPrint(), "1:1 실제 크기 / 배율 / 용지에 맞춤으로 인쇄 (미리보기)", "Ctrl+P");
 
         // ── 편집: 고른 부품에 하는 일 ──
         var mEdit = Menu("편집", "되돌리기, 고른 부품 회전·면·대칭·고정·그룹, 이동 한 칸");
         Item(mEdit, "되돌리기", (_, _) => DoUndo(), null, "Ctrl+Z");
+        Item(mEdit, "다시 실행", (_, _) => DoRedo(), null, "Ctrl+Y");
         MSep(mEdit);
         Item(mEdit, "회전 (우로 90°)", (_, _) => view.RotateSelected(), "여러 개면 묶음 가운데를 기준으로 함께", "R");
         Item(mEdit, "TOP ↔ BOTTOM 면 바꾸기", (_, _) => { if (!view.FlipSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, "제자리에서 좌우 거울로 뒤집어 반대 면에 실장. 실크 글자를 골랐으면 그 글자의 면", "B");
@@ -112,9 +113,9 @@ public partial class MainForm : Form
         Item(mEdit, "격자에 맞추기…", (_, _) => AlignToGrid(), "이미 놓인 부품(선택한 것 또는 전부)을 격자에 맞춥니다. 1번 핀 기준 또는 부품 중심 기준");
 
         // ── 배치: 자동배치와 보드 ──
-        B("자동배치", (_, _) => AutoPlace());
+        B("자동배치", (_, _) => AutoPlace(), "자동배치 (F6)");
         var mPlace = Menu("배치", "자동배치·전원별 묶어 배치·고정홀·보드 구성");
-        Item(mPlace, "자동배치", (_, _) => AutoPlace());
+        Item(mPlace, "자동배치", (_, _) => AutoPlace(), null, "F6");
         btnAutoSize = new ToolStripMenuItem("보드크기 자동") { CheckOnClick = true, Checked = true, ToolTipText = "자동배치 시 보드 크기 자동 결정" };
         mPlace.DropDownItems.Add(btnAutoSize);
         var mPreset = new ToolStripMenuItem("보드 구성 프리셋") { ToolTipText = "레이어(2층/4층 내층 평면)와 부품 간격을 정하고 다시 배치합니다. 간격이 넓을수록 완성률이 오르지만 보드가 커집니다" };
@@ -152,30 +153,34 @@ public partial class MainForm : Form
         Item(mSilk, "고른 부품 번호 글자 가로 / 세로", (_, _) => { if (!view.ToggleRefRotSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, "글자를 끌어 옮기려면 부품을 고른 뒤 글자를 누르고 끌기", "N");
         Item(mSilk, "고른 부품 번호 글자 기본 위치로", (_, _) => { if (!view.ResetRefSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, "부품 왼쪽 위 바깥");
         MSep(mSilk);
-        Item(mSilk, "실크 글자 넣기…", (_, _) => AddSilkText(), "TOP 또는 BOTTOM 실크에 글자를 넣습니다. 클릭해 고르고 끌어 옮기기, 더블클릭으로 고치기, Del 로 지우기, B 로 면 바꾸기", "Shift+T");
+        Item(mSilk, "실크 글자 넣기…", (_, _) => AddSilkText(), "TOP 또는 BOTTOM 실크에 글자를 넣습니다. 클릭해 고르고 끌어 옮기기, 더블클릭으로 고치기, Del 로 지우기, B 로 면 바꾸기", "T");
 
         // ── 배선 ──
-        btnRoute = B("자동배선", (_, _) => StartRoute());
+        btnRoute = B("자동배선", (_, _) => StartRoute(), "자동배선 (F7, 배선 중 F7 = 중지)");
         btnRoute.Font = new Font(Font, FontStyle.Bold);
         btnStop = B("중지", (_, _) => StopRoute()); btnStop.Enabled = false;
         btnManual = B("수동배선 (W)", (_, _) => ToggleManual(), "W: 패드 클릭으로 시작, 클릭으로 꺾기, V: 비아/레이어 전환, A: 흰 핀까지 자동 연결, 더블클릭/Esc: 종료");
         var mRoute = Menu("배선", "자동·수동 배선, 고른 배선 고치기, 동박");
-        Item(mRoute, "자동배선", (_, _) => StartRoute());
+        Item(mRoute, "자동배선", (_, _) => StartRoute(), null, "F7");
         Item(mRoute, "수동배선 모드", (_, _) => ToggleManual(), "패드 클릭 → 클릭으로 꺾기 → 더블클릭/Esc", "W");
         Item(mRoute, "배선 삭제…", (_, _) => Unroute());
         MSep(mRoute);
         Item(mRoute, "선택 넓히기: 선분 → 핀 to 핀 → 넷", (_, _) => stInfo.Text = view.ExpandTrackSelection(), "트랙을 고른 뒤 누를 때마다 넓어짐", "E");
-        Item(mRoute, "선택 배선 두께…", (_, _) => { if (!TrackWidthDialog()) stInfo.Text = "먼저 배선을 고르세요"; }, "+/- 키로 0.05mm 씩", "T");
+        Item(mRoute, "선택 배선 두께…", (_, _) => { if (!TrackWidthDialog()) stInfo.Text = "먼저 배선을 고르세요"; }, "+/- 키로 0.05mm 씩", "Shift+W");
         Item(mRoute, "선택 배선 잠금 / 풀기", (_, _) => { if (!view.ToggleLockSelected()) stInfo.Text = "먼저 배선을 고르세요"; }, "잠근 배선은 자동배선이 지우거나 바꾸지 않습니다", "K");
         Item(mRoute, "선택 구간 다시 배선 (핀 to 핀)", (_, _) => stInfo.Text = view.RerouteSelected(), "구간을 지우고 두 핀 사이만 다시 자동배선", "Shift+R");
         Item(mRoute, "선택 배선 삭제", (_, _) => view.DeleteSelectedTrack(), null, "Del");
+        Item(mRoute, "고른 비아 삭제", (_, _) => { if (!view.DeleteSelectedVia()) stInfo.Text = "먼저 비아를 클릭해 고르세요"; }, "비아를 클릭하면 비아만 골라집니다 (흰 고리)", "Del");
+        MSep(mRoute);
+        Item(mRoute, "배선 다듬기 (고른 구간 / 구역)", (_, _) => TidyCommand(), "고른 배선을 0/45/90° 로 반듯하게, 계단·지그재그·쓸모없는 비아·꼬리 정리. 아무것도 안 골랐으면 구역을 끌어서 고름", "F11");
+        Item(mRoute, "배선 다듬기 (보드 전체)…", (_, _) => TidyAllCommand(), null, "Shift+F11");
         MSep(mRoute);
         btnPour = Item(mRoute, "동박 채우기", (_, _) => TogglePour(), "동박이 없으면 설계규칙의 '채우기 넷'으로 채우고, 있으면 제거합니다 (실행취소 가능)");
         Sep();
 
         // ── 도구: 검사·스왑·라이브러리 ──
         var mTool = Menu("도구", "DRC·거리 재기·핀 스왑·풋프린트 라이브러리");
-        Item(mTool, "DRC 검사", (_, _) => RunDrc(), "간격·겹침·보드 밖 검사", "D");
+        Item(mTool, "DRC 검사", (_, _) => RunDrc(), "간격·겹침·보드 밖 검사", "F8");
         Item(mTool, "거리 재기", (_, _) => ToggleMeasure(), "두 점을 차례로 클릭. 핀·비아는 중심, 트랙 끝 근처면 끝점에 붙음. 두 핀이면 패드 동박 사이 간격도", "M");
         MSep(mTool);
         Item(mTool, "핀 스왑 사용법", (_, _) => MessageBox.Show(this,
@@ -219,14 +224,16 @@ public partial class MainForm : Form
         menuSide.CheckedChanged += (_, _) => side.Visible = menuSide.Checked;
         mView.DropDownItems.Add(menuSide);
         MSep(mView);
-        Item(mView, "화면 맞춤", (_, _) => view.Fit(), null, "F");
+        Item(mView, "화면 맞춤", (_, _) => view.Fit(), null, "Home / F");
+        Item(mView, "확대", (_, _) => view.ZoomBy(1.25), "고른 것이 없을 때 + 키", "+");
+        Item(mView, "축소", (_, _) => view.ZoomBy(1 / 1.25), "고른 것이 없을 때 - 키", "-");
         Item(mView, "선택한 부품으로 화면 이동", (_, _) => { if (!view.GoToSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, null, "F2");
         Item(mView, "활성 레이어 바꾸기 (TOP → BOTTOM → 부품)", (_, _) => view.CycleActive(), "클릭할 때 활성인 것을 먼저 고릅니다", "L");
         var mHelp = Menu("도움말", "사용설명서·단축키·버전");
         Item(mHelp, "사용설명서", (_, _) => ShowManual(), null, "F1");
-        Item(mHelp, "단축키 표", (_, _) => ShowShortcuts());
+        Item(mHelp, "단축키 표", (_, _) => ShowShortcuts(), null, "Shift+F1");
         Item(mHelp, "변경 내역 (버전)", (_, _) => ShowChangelog());
-        B("화면맞춤", (_, _) => view.Fit(), "F");
+        B("화면맞춤", (_, _) => view.Fit(), "화면 맞춤 (Home / F)");
         Sep();
         lblActive = new ToolStripLabel("활성: TOP (L)   이동 1.27mm (H)") { ToolTipText = "L (또는 여기 클릭): 활성 TOP → BOTTOM → 부품. 클릭할 때 활성인 것(그 레이어 배선 / 부품)을 먼저 고릅니다.\nH: 부품 이동 한 칸 1.27mm ↔ 반 칸 0.635mm" };
         lblActive.Click += (_, _) => view.CycleActive();
@@ -268,6 +275,7 @@ public partial class MainForm : Form
         BuildSidePanel();
         SetMoveStep(LibSettings.Load().MoveStep, false);
         split.Panel2.Controls.Add(side);   // Dock=Right, view 는 Fill (나중에 넣은 Right 가 먼저 자리 잡음)
+        split.Panel2.Controls.Add(BuildLeftBar());   // Dock=Left: 설계규칙 탭과 보드 화면 사이 도구 막대
         view.BringToFront();
 
         var status = new StatusStrip();
@@ -297,6 +305,7 @@ public partial class MainForm : Form
         view.BoardChanged += () => RefreshAll();
         view.SelectionChanged += () => { SyncSelection(); UpdateSidePanel(); };
         view.Info += s => stInfo.Text = s;
+        view.Tidied += OnTidied;
         view.CursorMoved += (x, y) => stCursor.Text = $"X {x:F2} Y {y:F2} mm";
         view.ActiveLayerChanged += UpdateActiveLabel;
         view.ActiveLayerChanged += UpdateSidePanel;
@@ -323,6 +332,7 @@ public partial class MainForm : Form
 
     void RefreshAll()
     {
+        SyncLeftBar();
         if (board == null) return;
         bool poured = board.Pours.Count > 0;
         btnPour.Text = poured ? "동박 제거" : "동박 채우기"; btnPour.Checked = poured;
@@ -431,11 +441,12 @@ public partial class MainForm : Form
         if (fit) view.Fit();
     }
 
-    void Snapshot() { if (board != null) { undo.Push(board.Serialize()); while (undo.Count > 40) TrimUndo(); } }
+    void Snapshot() { if (board != null) { undo.Push(board.Serialize()); redo.Clear(); while (undo.Count > 40) TrimUndo(); } }
     void TrimUndo() { var arr = undo.ToArray(); undo.Clear(); for (int i = arr.Length - 2; i >= 0; i--) undo.Push(arr[i]); }
     void DoUndo()
     {
         if (undo.Count == 0 || router != null) return;
+        if (board != null) redo.Push(board.Serialize());
         board = Board.Deserialize(undo.Pop());
         int? net = view.SelNet;
         view.Board = board; view.SwapFirst = null; view.ClearSelection(); view.SelNet = net;
@@ -1234,12 +1245,12 @@ public partial class MainForm : Form
     {
         keyData = Kbd.Fix(keyData);   // 잠금·절전 뒤 Ctrl/Alt 가 눌린 채로 남은 것으로 오는 것 바로잡기
         if (keyData == (Keys.Control | Keys.Z)) { DoUndo(); return true; }
+        if (keyData == (Keys.Control | Keys.Y)) { DoRedo(); return true; }
+        if (keyData == (Keys.Control | Keys.Shift | Keys.O)) { OpenProjectDialog(); return true; }
         if (keyData == (Keys.Control | Keys.S)) { Save(); return true; }
         if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { SaveAs(); return true; }
         if (keyData == (Keys.Control | Keys.O)) { OpenEdfDialog(); return true; }
         if (keyData == (Keys.Control | Keys.P)) { ShowPrint(); return true; }
-        if (keyData == (Keys.Control | Keys.G) && BoardKeys) { view.GroupSelected(); return true; }
-        if (keyData == (Keys.Control | Keys.Shift | Keys.G) && BoardKeys) { view.UngroupSelected(); return true; }
         // 선택한 부품 화살표 이동: 한 칸(MoveStep), Shift = 0.254mm, Ctrl = 0.0254mm
         if (BoardKeys && !view.ManualMode)
         {
@@ -1257,8 +1268,18 @@ public partial class MainForm : Form
                 if (view.NudgeSelected(dx, dy)) return true;
             }
         }
-        if (keyData == Keys.F3 && BoardKeys) { LockKey(); return true; }   // 예전 단축키 (지금은 K)
         if (keyData == Keys.F1) { ShowManual(); return true; }
+        if (keyData == (Keys.Shift | Keys.F1)) { ShowShortcuts(); return true; }
+        // 작업 순서대로: F6 자동배치 → F7 자동배선 → F8 DRC → F9 Gerber, F11 다듬기
+        if (board != null)
+        {
+            if (keyData == Keys.F6) { if (router == null) AutoPlace(); return true; }
+            if (keyData == Keys.F7) { if (router != null) StopRoute(); else StartRoute(); SyncLeftBar(); return true; }
+            if (keyData == Keys.F8) { RunDrc(); return true; }
+            if (keyData == Keys.F9) { ExportGerber(); return true; }
+            if (keyData == Keys.F11) { TidyCommand(); return true; }
+            if (keyData == (Keys.Shift | Keys.F11)) { TidyAllCommand(); return true; }
+        }
         if (keyData == Keys.F4) { menuSide.Checked = !menuSide.Checked; return true; }
         if (keyData == Keys.F2 && board != null) { if (!view.GoToSelected()) stInfo.Text = "F2: 먼저 부품을 고르세요 (화면 또는 부품 탭)"; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
@@ -1272,33 +1293,34 @@ public partial class MainForm : Form
         {
             case Keys.R: if (e.Shift) stInfo.Text = view.RerouteSelected(); else view.RotateSelected(); break;
             case Keys.G: if (e.Shift) view.UngroupSelected(); else view.GroupSelected(); break;
-            case Keys.D: RunDrc(); break;
             case Keys.N: if (!view.ToggleRefRotSelected()) stInfo.Text = "N: 먼저 부품을 고르세요 (번호 글자 가로/세로)"; break;
             case Keys.B: if (!view.FlipSelected()) stInfo.Text = "B: 먼저 부품을 고르세요 (TOP ↔ BOTTOM)"; break;
             case Keys.E: stInfo.Text = view.ExpandTrackSelection(); break;
-            case Keys.T: if (e.Shift) AddSilkText(); else if (!TrackWidthDialog()) stInfo.Text = "T: 먼저 배선(트랙)을 고르세요 (Shift+T: 실크 글자 넣기)"; break;
+            case Keys.T: AddSilkText(); break;
             case Keys.K: LockKey(); break;
             case Keys.Oemplus when view.SelectedSlot != null: case Keys.Add when view.SelectedSlot != null: view.ResizeSelectedSlot(0.1); break;
             case Keys.OemMinus when view.SelectedSlot != null: case Keys.Subtract when view.SelectedSlot != null: view.ResizeSelectedSlot(-0.1); break;
-            case Keys.Oemplus: case Keys.Add: if (view.SelRef != null ? !view.ResizeSelectedRef(0.1) : !view.SetSelectedWidth(0.05, true)) return; break;
-            case Keys.OemMinus: case Keys.Subtract: if (view.SelRef != null ? !view.ResizeSelectedRef(-0.1) : !view.SetSelectedWidth(-0.05, true)) return; break;
+            // + / - : 고른 글자 크기 · 고른 배선 두께, 고른 것이 없으면 확대 / 축소
+            case Keys.Oemplus: case Keys.Add: if (view.SelRef != null ? !view.ResizeSelectedRef(0.1) : !view.SetSelectedWidth(0.05, true)) view.ZoomBy(1.25); break;
+            case Keys.OemMinus: case Keys.Subtract: if (view.SelRef != null ? !view.ResizeSelectedRef(-0.1) : !view.SetSelectedWidth(-0.05, true)) view.ZoomBy(1 / 1.25); break;
             case Keys.Delete: case Keys.Back:
                 if (e.KeyCode == Keys.Back && view.UndoCutoutPoint()) break;
-                if (!view.DeleteSelectedSlot() && !view.DeleteSelectedCutout() && !view.DeleteSelectedText() && !view.DeleteSelectedRegion()) view.DeleteSelectedTrack(); break;
+                DeleteSelected(); break;
             case Keys.U: CycleCutoutTool(); break;
             case Keys.O: ToggleSlotTool(); break;
             case Keys.Enter: if (!view.FinishCutoutPolygon()) return; break;
             case Keys.M: ToggleMeasure(); break;
             case Keys.L: view.CycleActive(); break;
-            case Keys.F: view.Fit(); break;
+            case Keys.F: case Keys.Home: view.Fit(); break;
             case Keys.A: if (!view.ManualMode || !view.AutoConnectAtCursor()) return; break;
             case Keys.H: CycleMoveStep(); break;
             case Keys.X: if (!view.MirrorSelected(true)) stInfo.Text = "X: 먼저 부품을 고르세요 (2개 이상)"; break;
             case Keys.Y: if (!view.MirrorSelected(false)) stInfo.Text = "Y: 먼저 부품을 고르세요 (2개 이상)"; break;
-            case Keys.W: ToggleManual(); break;
+            case Keys.W: if (e.Shift) { if (!TrackWidthDialog()) stInfo.Text = "Shift+W: 먼저 배선(트랙)을 고르세요"; } else ToggleManual(); break;
             case Keys.V: view.ManualVia(); break;
             case Keys.S: if (!view.ManualMode && !view.PinSwapAtCursor()) stInfo.Text = "S: 핀 위에 마우스를 두고 누르세요 (핀 스왑)"; break;
             case Keys.Escape:
+                if (view.TidyBoxMode) { view.SetTidyBox(false); SyncLeftBar(); break; }
                 if (view.CancelPinSwap()) break;
                 if (view.SlotTool) { view.SetSlotTool(false); UpdateSidePanel(); break; }
                 if (view.CancelCutout()) { UpdateSidePanel(); break; }
