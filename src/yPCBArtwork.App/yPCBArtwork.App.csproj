@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>YPcb.App</RootNamespace>
+    <AssemblyName>yPCBArtwork</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>yPCBArtwork.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="yPCBArtwork.ico" LogicalName="YPcb.App.yPCBArtwork.ico" />
+    <EmbeddedResource Include="..\..\docs\사용설명서.md" LogicalName="YPcb.App.Manual.md" />
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="YPcb.App.CHANGELOG.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\yPCBArtwork.Core\yPCBArtwork.Core.csproj" />
+  </ItemGroup>
+</Project>

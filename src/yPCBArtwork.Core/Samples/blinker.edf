@@ -1,0 +1,219 @@
+(edif BLINKER
+  (edifVersion 2 0 0)
+  (edifLevel 0)
+  (keywordMap (keywordLevel 0))
+  (status
+    (written
+      (timeStamp 2026 10 26 9 0 0)
+      (program "OrCAD Capture" (version "17.4"))
+      (comment "Sample EDIF netlist for yPCBArtwork")))
+  (library lib
+    (edifLevel 0)
+    (technology (numberDefinition))
+    (cell (rename &CON2 "CON2") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INOUT)))))
+    (cell (rename &CON4 "CON4") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INOUT))
+          (port &3 (direction INOUT))
+          (port &4 (direction INOUT)))))
+    (cell (rename &LM7805 "LM7805") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INPUT))
+          (port &2 (direction INOUT))
+          (port &3 (direction OUTPUT)))))
+    (cell (rename &NE555 "NE555") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INPUT))
+          (port &3 (direction OUTPUT))
+          (port &4 (direction INPUT))
+          (port &5 (direction INPUT))
+          (port &6 (direction INPUT))
+          (port &7 (direction OUTPUT))
+          (port &8 (direction INOUT)))))
+    (cell (rename &74HC00 "74HC00") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INPUT)) (port &2 (direction INPUT)) (port &3 (direction OUTPUT))
+          (port &4 (direction INPUT)) (port &5 (direction INPUT)) (port &6 (direction OUTPUT))
+          (port &7 (direction INOUT))
+          (port &8 (direction OUTPUT)) (port &9 (direction INPUT)) (port &10 (direction INPUT))
+          (port &11 (direction OUTPUT)) (port &12 (direction INPUT)) (port &13 (direction INPUT))
+          (port &14 (direction INOUT)))))
+    (cell (rename &R "R") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INOUT)))))
+    (cell (rename &C "C") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INOUT)))))
+    (cell (rename &LED "LED") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port A (direction INOUT))
+          (port K (direction INOUT)))))
+    (cell (rename &DIODE "DIODE") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port A (direction INOUT))
+          (port K (direction INOUT)))))
+    (cell (rename &2N3904 "2N3904") (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface
+          (port &1 (direction INOUT))
+          (port &2 (direction INPUT))
+          (port &3 (direction INOUT))))))
+  (library DESIGNS
+    (edifLevel 0)
+    (technology (numberDefinition))
+    (cell BLINKER (cellType GENERIC)
+      (view NETLIST (viewType NETLIST)
+        (interface)
+        (contents
+          (instance &J1 (viewRef NETLIST (cellRef &CON2 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "HDR1X2"))
+            (property Value (string "PWR_IN")))
+          (instance &J2 (viewRef NETLIST (cellRef &CON4 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "HDR1X4"))
+            (property Value (string "OUT")))
+          (instance &U1 (viewRef NETLIST (cellRef &LM7805 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "TO220"))
+            (property Value (string "LM7805")))
+          (instance &U2 (viewRef NETLIST (cellRef &NE555 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "DIP8"))
+            (property Value (string "NE555")))
+          (instance &U3 (viewRef NETLIST (cellRef &74HC00 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "SOIC14"))
+            (property Value (string "74HC00")))
+          (instance &R1 (viewRef NETLIST (cellRef &R (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "R0805"))
+            (property Value (string "10k")))
+          (instance &R2 (viewRef NETLIST (cellRef &R (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "R0805"))
+            (property Value (string "47k")))
+          (instance &R3 (viewRef NETLIST (cellRef &R (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "R0805"))
+            (property Value (string "330")))
+          (instance &R4 (viewRef NETLIST (cellRef &R (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "AXIAL0.4"))
+            (property Value (string "1k")))
+          (instance &C1 (viewRef NETLIST (cellRef &C (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "RAD0.2"))
+            (property Value (string "100u")))
+          (instance &C2 (viewRef NETLIST (cellRef &C (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "C0805"))
+            (property Value (string "10u")))
+          (instance &C3 (viewRef NETLIST (cellRef &C (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "C1206"))
+            (property Value (string "10u")))
+          (instance &C4 (viewRef NETLIST (cellRef &C (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "C0603"))
+            (property Value (string "10n")))
+          (instance &C5 (viewRef NETLIST (cellRef &C (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "C0603"))
+            (property Value (string "100n")))
+          (instance &LED1 (viewRef NETLIST (cellRef &LED (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "LED3MM"))
+            (property Value (string "RED")))
+          (instance &D1 (viewRef NETLIST (cellRef &DIODE (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "SOD123"))
+            (property Value (string "1N4148W")))
+          (instance &Q1 (viewRef NETLIST (cellRef &2N3904 (libraryRef lib)))
+            (property (rename PCB_Footprint "PCB Footprint") (string "TO92"))
+            (property Value (string "2N3904")))
+          (net VIN
+            (joined
+              (portRef &1 (instanceRef &J1))
+              (portRef &1 (instanceRef &U1))
+              (portRef &1 (instanceRef &C1))
+              (portRef K (instanceRef &D1))
+              (portRef &1 (instanceRef &J2))))
+          (net GND
+            (joined
+              (portRef &2 (instanceRef &J1))
+              (portRef &2 (instanceRef &U1))
+              (portRef &2 (instanceRef &C1))
+              (portRef &2 (instanceRef &C2))
+              (portRef &1 (instanceRef &U2))
+              (portRef &2 (instanceRef &C3))
+              (portRef &2 (instanceRef &C4))
+              (portRef &7 (instanceRef &U3))
+              (portRef &2 (instanceRef &C5))
+              (portRef K (instanceRef &LED1))
+              (portRef &1 (instanceRef &Q1))
+              (portRef &4 (instanceRef &J2))))
+          (net VCC
+            (joined
+              (portRef &3 (instanceRef &U1))
+              (portRef &1 (instanceRef &C2))
+              (portRef &4 (instanceRef &U2))
+              (portRef &8 (instanceRef &U2))
+              (portRef &1 (instanceRef &R1))
+              (portRef &14 (instanceRef &U3))
+              (portRef &1 (instanceRef &C5))))
+          (net DIS
+            (joined
+              (portRef &2 (instanceRef &R1))
+              (portRef &7 (instanceRef &U2))
+              (portRef &1 (instanceRef &R2))))
+          (net TRIG
+            (joined
+              (portRef &2 (instanceRef &R2))
+              (portRef &2 (instanceRef &U2))
+              (portRef &6 (instanceRef &U2))
+              (portRef &1 (instanceRef &C3))))
+          (net CTRL
+            (joined
+              (portRef &5 (instanceRef &U2))
+              (portRef &1 (instanceRef &C4))))
+          (net (rename &555_OUT "555_OUT")
+            (joined
+              (portRef &3 (instanceRef &U2))
+              (portRef &1 (instanceRef &U3))
+              (portRef &2 (instanceRef &U3))))
+          (net N1
+            (joined
+              (portRef &3 (instanceRef &U3))
+              (portRef &4 (instanceRef &U3))
+              (portRef &5 (instanceRef &U3))
+              (portRef &1 (instanceRef &R3))))
+          (net N2
+            (joined
+              (portRef &6 (instanceRef &U3))
+              (portRef &9 (instanceRef &U3))
+              (portRef &10 (instanceRef &U3))
+              (portRef &3 (instanceRef &J2))))
+          (net N3
+            (joined
+              (portRef &8 (instanceRef &U3))
+              (portRef &12 (instanceRef &U3))
+              (portRef &13 (instanceRef &U3))))
+          (net N4
+            (joined
+              (portRef &11 (instanceRef &U3))
+              (portRef &1 (instanceRef &R4))))
+          (net LED_A
+            (joined
+              (portRef &2 (instanceRef &R3))
+              (portRef A (instanceRef &LED1))))
+          (net QB
+            (joined
+              (portRef &2 (instanceRef &R4))
+              (portRef &2 (instanceRef &Q1))))
+          (net LOAD
+            (joined
+              (portRef &3 (instanceRef &Q1))
+              (portRef A (instanceRef &D1))
+              (portRef &2 (instanceRef &J2))))))))
+  (design BLINKER (cellRef BLINKER (libraryRef DESIGNS))))

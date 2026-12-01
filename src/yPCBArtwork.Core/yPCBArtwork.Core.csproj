@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>YPcb.Core</RootNamespace>
+    <AssemblyName>yPCBArtwork.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Samples\blinker.edf" LogicalName="YPcb.Samples.blinker.edf" />
+  </ItemGroup>
+</Project>
