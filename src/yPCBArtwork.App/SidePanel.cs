@@ -24,10 +24,15 @@ public partial class MainForm
         var flow = new FlowLayoutPanel { MaximumSize = new Size(SideW + 4, 0), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(6, 4) };
         side.Controls.Add(flow);
 
+        // 절 제목: 왼쪽 파란 막대 + 굵은 글자 + 아래 선 (어디서 절이 바뀌는지 한눈에)
         Label Head(string t)
         {
-            var l = new Label { Text = t, AutoSize = false, Width = SideW, Height = 22, TextAlign = ContentAlignment.BottomLeft, Font = new Font(Font, FontStyle.Bold), ForeColor = Color.FromArgb(40, 60, 110), Margin = new Padding(0, 8, 0, 2) };
-            l.Paint += (_, e) => { using var p = new Pen(Color.FromArgb(190, 200, 220)); e.Graphics.DrawLine(p, 0, l.Height - 1, l.Width, l.Height - 1); };
+            var l = new Label { Text = t, AutoSize = false, Width = SideW, Height = 24, TextAlign = ContentAlignment.MiddleLeft, Font = new Font(Font.FontFamily, Font.Size + 0.5f, FontStyle.Bold), ForeColor = Color.FromArgb(30, 55, 110), Margin = new Padding(0, 10, 0, 3), Padding = new Padding(8, 0, 0, 0) };
+            l.Paint += (_, e) =>
+            {
+                using var bar = new SolidBrush(Color.FromArgb(70, 120, 210)); e.Graphics.FillRectangle(bar, 0, 4, 4, l.Height - 8);
+                using var p = new Pen(Color.FromArgb(200, 210, 228)); e.Graphics.DrawLine(p, 0, l.Height - 1, l.Width, l.Height - 1);
+            };
             flow.Controls.Add(l); return l;
         }
         FlowLayoutPanel Row()
@@ -54,6 +59,7 @@ public partial class MainForm
 
         // ---- 선택 ----
         selTitle = Head("선택");
+        selTitle.BackColor = Color.FromArgb(226, 236, 252); selTitle.Height = 28; selTitle.ForeColor = Color.FromArgb(20, 45, 100);
         selBox = new FlowLayoutPanel { Width = SideW, MaximumSize = new Size(SideW, 0), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
         flow.Controls.Add(selBox);
 
@@ -79,12 +85,12 @@ public partial class MainForm
             var mi = it;
             Chk(rv, mi.Text, () => mi.Checked, v => mi.Checked = v, mi.ForeColor == SystemColors.ControlText ? null : mi.ForeColor, mi.ToolTipText);
         }
-        Btn(Row(), "화면 맞춤  F", () => view.Fit());
+        Btn(Row(), "화면 맞춤  Home", () => view.Fit());
 
         // ---- 배치 ----
         Head("배치");
         var rp = Row();
-        Btn(rp, "자동배치", AutoPlace);
+        Btn(rp, "자동배치  F6", AutoPlace);
         Btn(rp, "전원별 묶어 배치…", PowerGroupPlace, "전원 우선순위대로 부품을 묶어 영역별로 배치");
         Btn(rp, "영역대로 재배치", RegionsPlaceAll, "손으로 고친 전원 묶음 영역 그대로 모든 묶음을 다시 배치");
         Btn(rp, "묶음 영역 지우기", ClearRegions, "전원 묶음 영역만 지움 (부품은 그대로)");
@@ -112,20 +118,22 @@ public partial class MainForm
         Head("실크 · 글자");
         var rs = Row();
         Btn(rs, "번호 글자 정리…", AutoRefs, "부품 번호 글자를 다른 부품·패드에 가리지 않는 자리로 (전체 또는 선택)");
-        Btn(rs, "실크 글자 넣기  ⇧T", AddSilkText, "실크에 글자 넣기 (TOP/BOTTOM 선택, 클릭해 고르고 끌어 옮기기, 더블클릭 고치기, Del 지우기)");
+        Btn(rs, "실크 글자 넣기  T", AddSilkText, "실크에 글자 넣기 (TOP/BOTTOM 선택, 클릭해 고르고 끌어 옮기기, 더블클릭 고치기, Del 지우기)");
 
         // ---- 배선 ----
         Head("배선");
         var rr = Row();
-        Btn(rr, "자동배선", StartRoute).Font = new Font(Font, FontStyle.Bold);
+        Btn(rr, "자동배선  F7", StartRoute).Font = new Font(Font, FontStyle.Bold);
         Btn(rr, "수동배선  W", ToggleManual, "패드 클릭으로 시작, 클릭으로 꺾기, V: 비아, 더블클릭/Esc: 끝");
+        Btn(rr, "배선 다듬기  F11", TidyCommand, "고른 배선을 0/45/90° 로 반듯하게 (안 골랐으면 구역을 끌어서 고름)");
+        Btn(rr, "전체 다듬기  ⇧F11", TidyAllCommand, "보드의 모든 배선 다듬기");
         Btn(rr, "배선 삭제…", Unroute);
         Btn(rr, "동박 채우기/제거", TogglePour);
 
         // ---- 검사 ----
         Head("검사 · 도구");
         var rt = Row();
-        Btn(rt, "DRC 검사  D", RunDrc, "간격·겹침·보드 밖 검사");
+        Btn(rt, "DRC 검사  F8", RunDrc, "간격·겹침·보드 밖 검사");
         Btn(rt, "거리 재기  M", ToggleMeasure, "두 점(핀·비아·트랙 끝)을 클릭해 거리 재기");
 
         // ---- 파일 ----
@@ -134,14 +142,14 @@ public partial class MainForm
         Btn(rf, "저장 (Ctrl+S)", Save, "열어 둔 파일에 덮어씀 (이전 내용은 .bak)");
         Btn(rf, "다른 이름으로 저장…", SaveAs, "Ctrl+Shift+S");
         Btn(rf, "인쇄… (Ctrl+P)", ShowPrint);
-        Btn(rf, "Gerber 출력…", ExportGerber);
+        Btn(rf, "Gerber 출력…  F9", ExportGerber);
         Btn(rf, "회로도 다시 읽기…", ReloadNetlistDialog, "고친 회로도의 연결만 반영 (배치 유지)");
         Btn(rf, "회로도에 변경 저장…", SaveBackToSchematic, "핀 스왑·풋프린트 변경을 ySchCAD 회로도(.ysch)에 옮겨 새 파일로 저장");
 
         Head("도움말");
         var rh = Row();
         Btn(rh, "사용설명서  F1", ShowManual);
-        Btn(rh, "단축키 표", ShowShortcuts);
+        Btn(rh, "단축키 표  ⇧F1", ShowShortcuts);
         var hint = new Label { Text = "F4: 이 패널 숨기기/보이기", AutoSize = true, ForeColor = Color.Gray, Margin = new Padding(0, 10, 0, 0) };
         flow.Controls.Add(hint);
         UpdateSidePanel();
@@ -154,6 +162,7 @@ public partial class MainForm
         sidePanelSyncing = true;
         try { foreach (var a in sideSync) a(); }
         finally { sidePanelSyncing = false; }
+        SyncLeftBar();
         FillSelection();
     }
 
@@ -163,8 +172,8 @@ public partial class MainForm
     {
         if (selBox == null) return;
         // 같은 대상이면 입력 중인 칸을 지우지 않도록 값만 다시 그림 (대상이 바뀌었을 때만 새로 만듦)
-        string key = board == null ? "none" : view.SelectedSlot != null ? "s" + view.SelSlot : view.SlotTool ? "st" : view.SelectedCutout != null ? "k" + view.SelCutout : view.CutoutTool != CutTool.None ? "kt" + view.CutoutTool : view.SelectedText != null ? "x" + view.SelText : view.SelectedRegion != null ? "r" + view.SelRegion : view.SelTrack != null ? "t" + view.SelTrack.GetHashCode() + "/" + view.TrackSelLevel
-            : view.SelComp is int ci ? "c" + ci : view.SelNet is int sn ? "n" + sn : "b";
+        string key = board == null ? "none" : view.SelectedSlot != null ? "s" + view.SelSlot : view.SlotTool ? "st" : view.SelectedCutout != null ? "k" + view.SelCutout : view.CutoutTool != CutTool.None ? "kt" + view.CutoutTool : view.SelectedText != null ? "x" + view.SelText : view.SelectedRegion != null ? "r" + view.SelRegion : view.SelVia != null ? "v" + view.SelVia.GetHashCode() : view.SelTrack != null ? "t" + view.SelTrack.GetHashCode() + "/" + view.TrackSelLevel
+            : view.SelComp is int ci ? "c" + ci + (view.SelPin is (int pc, int pp) ? $"p{pc}.{pp}" : "") : view.SelNet is int sn ? "n" + sn : "b";
         string sig = key + "|" + SelectionSignature();
         if (sig == selKey) return;
         selKey = sig;
@@ -177,6 +186,22 @@ public partial class MainForm
             var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(SideW, 0), Margin = new Padding(0, 1, 0, 1) };
             if (col is Color c) l.ForeColor = c;
             selBox.Controls.Add(l); return l;
+        }
+        // 이름 ─ 값 한 줄 (이름은 회색 고정 폭, 값은 진하게) → 속성을 표처럼 읽기 쉽게
+        Label KV(string k, string v, Color? vc = null, bool bold = false)
+        {
+            var row = new FlowLayoutPanel { Width = SideW, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, 0) };
+            row.Controls.Add(new Label { Text = k, AutoSize = false, Width = 64, Height = 18, ForeColor = Color.FromArgb(110, 118, 135), Margin = new Padding(0, 1, 2, 1), TextAlign = ContentAlignment.MiddleLeft });
+            var lv = new Label { Text = v, AutoSize = true, MaximumSize = new Size(SideW - 68, 0), Margin = new Padding(0, 2, 0, 1), ForeColor = vc ?? Color.FromArgb(25, 28, 35) };
+            if (bold) lv.Font = new Font(Font, FontStyle.Bold);
+            row.Controls.Add(lv);
+            selBox.Controls.Add(row); return lv;
+        }
+        // 눈에 띄는 카드 (고른 핀처럼 지금 가장 중요한 것)
+        FlowLayoutPanel Card(Color back)
+        {
+            var c = new FlowLayoutPanel { Width = SideW, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = back, Padding = new Padding(6, 4, 4, 5), Margin = new Padding(0, 4, 0, 4) };
+            selBox.Controls.Add(c); return c;
         }
         Label Sub(string t)
         {
@@ -195,6 +220,40 @@ public partial class MainForm
             r.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(0, 5, 2, 0) });
             var tb = new TextBox { Text = val, Width = w, ImeMode = ImeMode.Alpha, Margin = new Padding(0, 1, 6, 1) };
             r.Controls.Add(tb); return tb;
+        }
+
+        // 고른 핀 카드: 핀 번호·이름, 넷, 위치·크기, 같은 넷 핀, 연결 상태
+        void PinCard(PadWorld p)
+        {
+            var b = board!;
+            var card = Card(Color.FromArgb(255, 246, 214));
+            Label CL(string t, Color? col = null, bool bold = false, float size = 0)
+            {
+                var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(SideW - 12, 0), Margin = new Padding(0, 1, 0, 1), ForeColor = col ?? Color.FromArgb(30, 30, 30) };
+                if (bold || size > 0) l.Font = new Font(Font.FontFamily, size > 0 ? size : Font.Size, bold ? FontStyle.Bold : FontStyle.Regular);
+                card.Controls.Add(l); return l;
+            }
+            string pin = PinSwap.PinOfPad(p.Comp, p.Idx);
+            CL($"핀  {p.Comp.Ref}.{pin}", Color.FromArgb(120, 70, 0), true, Font.Size + 1.5f);
+            if (pin != p.Name) CL($"패드 번호  {p.Name}", Color.DimGray);
+            var net = b.NetById(p.Net);
+            CL("넷  " + (p.Net == 0 ? "(연결 없음)" : b.NetName(p.Net)) + (net != null && b.IsPowerNet(net) ? "  · 전원" : ""), Color.FromArgb(20, 60, 140), true);
+            CL($"위치  X {F(p.X)}   Y {F(p.Y)} mm", Color.FromArgb(40, 40, 40));
+            string shape = p.Shape switch { PadShape.Circle => "원", PadShape.Oval => "타원", _ => "사각" };
+            CL(p.Smd ? $"SMD {shape} {F(p.W)} × {F(p.H)} mm · {(p.Side == 1 ? "BOTTOM" : "TOP")}" : $"스루홀 {shape} {F(p.W)} × {F(p.H)} mm · 드릴 {F(p.Drill)}", Color.FromArgb(40, 40, 40));
+            if (net != null && net.Pads.Count > 1)
+            {
+                var others = net.Pads.Where(q => !(q.Comp == p.CompIndex && q.Pad == p.Idx)).Select(q => b.Components[q.Comp].Ref + "." + PinSwap.PinOfPad(b.Components[q.Comp], q.Pad)).ToList();
+                CL($"같은 넷 핀 {others.Count}개: " + string.Join(", ", others.Take(10)) + (others.Count > 10 ? " …" : ""), Color.FromArgb(70, 70, 70));
+                bool done = !(view.Rats?.Rats.Any(r => r.Net == p.Net) ?? false);
+                CL(done ? "✔ 이 넷은 모두 배선됨" : "● 이 넷에 아직 안 이은 연결이 있음 (노란 선)", done ? Color.FromArgb(20, 130, 60) : Color.FromArgb(190, 120, 0));
+            }
+            var rp = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, MaximumSize = new Size(SideW - 10, 0), Margin = new Padding(0, 3, 0, 0), BackColor = card.BackColor };
+            card.Controls.Add(rp);
+            void PB(string t, Action a, int w) { var bt = new Button { Text = t, Width = w, Height = 25, Margin = new Padding(0, 1, 3, 1), FlatStyle = FlatStyle.System }; bt.Click += (_, _) => { a(); view.Focus(); }; rp.Controls.Add(bt); }
+            if (p.Net != 0) PB("넷 강조", () => { view.SelNet = p.Net; view.Invalidate(); }, 70);
+            PB("넷 바꾸기…", () => EditPinNet(p), 84);
+            PB("핀 스왑  S", () => view.PinSwapAt(p), 84);
         }
 
         if (board == null) { selTitle.Text = "선택"; Line("보드가 없습니다. 파일 ▸ EDF 열기 / 프로젝트 열기", Color.Gray); }
@@ -414,19 +473,38 @@ public partial class MainForm
             B(rb, "모든 영역 지우기", ClearRegions, 128);
             B(rb, "영역대로 전체 재배치", RegionsPlaceAll, 128);
         }
+        else if (view.SelVia is Via sv && board.Vias.Contains(sv))
+        {
+            selTitle.Text = "선택: 비아";
+            var vt = board.Tracks.Where(t => t.Net == sv.Net && Geom.PtSegDist(sv.X, sv.Y, t.X1, t.Y1, t.X2, t.Y2) <= sv.D / 2 + t.W / 2).ToList();
+            KV("넷", board.NetName(sv.Net), Color.FromArgb(20, 60, 140), true);
+            KV("위치", $"X {F(sv.X)}   Y {F(sv.Y)} mm");
+            KV("크기", $"지름 {F(sv.D)} / 드릴 {F(sv.Drill)} mm");
+            KV("닿은 배선", $"TOP {vt.Count(t => t.Layer == 0)}개 · BOTTOM {vt.Count(t => t.Layer == 1)}개" + (vt.Any(t => t.Layer > 1) ? $" · 내층 {vt.Count(t => t.Layer > 1)}개" : ""));
+            KV("잠금", sv.Locked ? "잠김 (자동배선이 안 바꿈)" : "없음");
+            if (vt.Select(t => t.Layer).Distinct().Count() <= 1)
+                Line("한쪽 레이어에만 닿아 있어 쓸모없는 비아일 수 있습니다 — F11 다듬기로 정리", Color.FromArgb(170, 100, 0));
+            var rb = R();
+            B(rb, "지우기  Del", () => view.DeleteSelectedVia(), 128);
+            B(rb, "다듬기  F11", TidyCommand, 128);
+            B(R(), "이 넷 강조", () => { view.SelNet = sv.Net; view.SelVia = null; view.Invalidate(); UpdateSidePanel(); }, 128);
+            Line("비아를 지우면 끊어진 연결은 노란 선으로 보입니다. Ctrl+Z 로 되돌리기", Color.Gray);
+        }
         else if (view.SelTrack != null)
         {
             var s = view.SelectedSpan()!;
             string what = view.TrackSelLevel switch { 1 => "핀 to 핀 구간", 2 => "넷 전체", _ => "배선 선분" };
             selTitle.Text = "선택: " + what;
             var t0 = view.SelTrack;
-            Line($"넷  {board.NetName(t0.Net)}");
-            Line($"레이어  {(t0.Layer == 0 ? "TOP" : t0.Layer == 1 ? "BOTTOM" : "내층")}");
-            Line($"트랙 {s.Tracks.Count}개" + (s.Vias.Count > 0 ? $", 비아 {s.Vias.Count}개" : "") + $", 길이 {s.Length:0.##} mm");
+            KV("넷", board.NetName(t0.Net), Color.FromArgb(20, 60, 140), true);
+            KV("레이어", t0.Layer == 0 ? "TOP" : t0.Layer == 1 ? "BOTTOM" : "내층", t0.Layer == 0 ? Color.FromArgb(190, 40, 45) : t0.Layer == 1 ? Color.FromArgb(30, 90, 200) : null);
+            KV("크기", $"트랙 {s.Tracks.Count}개" + (s.Vias.Count > 0 ? $", 비아 {s.Vias.Count}개" : "") + $", 길이 {s.Length:0.##} mm");
             if (view.TrackSelLevel == 1)
-                Line(s.EndPads.Count == 2 ? $"핀  {s.EndPads[0].Comp.Ref}.{s.EndPads[0].Name} ↔ {s.EndPads[1].Comp.Ref}.{s.EndPads[1].Name}" : "한쪽 끝이 갈림길에서 끝남", Color.FromArgb(40, 60, 120));
+                KV("핀", s.EndPads.Count == 2 ? $"{s.EndPads[0].Comp.Ref}.{s.EndPads[0].Name} ↔ {s.EndPads[1].Comp.Ref}.{s.EndPads[1].Name}" : "한쪽 끝이 갈림길에서 끝남", Color.FromArgb(40, 60, 120));
             int locked = s.Tracks.Count(t => t.Locked);
-            Line(locked == 0 ? "잠금  없음" : locked == s.Tracks.Count ? "잠금  모두 (자동배선이 건드리지 않음)" : $"잠금  {locked}/{s.Tracks.Count}");
+            KV("잠금", locked == 0 ? "없음" : locked == s.Tracks.Count ? "모두 (자동배선이 건드리지 않음)" : $"{locked}/{s.Tracks.Count}");
+            int off = s.Tracks.Count(t => !TrackTidy.IsOctilinear(t));
+            if (off > 0) KV("각도", $"0/45/90° 가 아닌 선분 {off}개 — F11 다듬기", Color.FromArgb(170, 100, 0));
             var rw = R();
             var ws = s.Tracks.Select(t => Math.Round(t.W, 3)).Distinct().OrderBy(w => w).ToList();
             var wbox = Field(rw, "폭 (mm)", ws.Count == 1 ? F(ws[0]) : "", 56);
@@ -444,6 +522,10 @@ public partial class MainForm
             B(rb, locked == s.Tracks.Count ? "잠금 풀기  K" : "잠그기  K", () => view.ToggleLockSelected(), 128);
             B(rb, "다시 배선  ⇧R", () => stInfo.Text = view.RerouteSelected(), 128);
             B(rb, "삭제  Del", () => view.DeleteSelectedTrack(), 128);
+            var rtd = R();
+            B(rtd, "다듬기  F11", TidyCommand, 128).Font = new Font(Font, FontStyle.Bold);
+            B(rtd, "두께…  ⇧W", () => TrackWidthDialog(), 128);
+            Line("다듬기: 0/45/90° 로 반듯하게, 계단·지그재그·쓸모없는 비아 정리. 선분 하나만 골랐으면 그 핀 to 핀 구간을 다듬습니다", Color.Gray);
         }
         else if (view.SelComp is int ci2 && ci2 < board.Components.Count)
         {
@@ -453,6 +535,9 @@ public partial class MainForm
             int grp = PartGroups.GroupOf(board, ci2);
             int whole = PartGroups.WholeGroup(board, selList);
             selTitle.Text = whole >= 0 ? $"선택: 그룹 {board.Groups[whole].Name} ({nsel}개, 기준 {c.Ref})" : nsel > 1 ? $"선택: 부품 {nsel}개 (기준 {c.Ref})" : "선택: 부품 " + c.Ref;
+
+            // ── 고른 핀 ──
+            if (view.SelectedPin() is PadWorld sp && sp.CompIndex == ci2) PinCard(sp);
 
             // ── 정보 ──
             Line($"{c.Ref}  {c.Value}", Color.FromArgb(30, 30, 30)).Font = new Font(Font, FontStyle.Bold);
@@ -537,8 +622,8 @@ public partial class MainForm
         {
             selTitle.Text = "선택: 넷 " + net.Name;
             var ts = board.Tracks.Where(t => t.Net == net.Id).ToList();
-            Line($"핀 {net.Pads.Count}개" + (board.IsPowerNet(net) ? " · 전원 넷" : ""));
-            Line($"트랙 {ts.Count}개, 길이 {ts.Sum(t => Math.Sqrt((t.X2 - t.X1) * (t.X2 - t.X1) + (t.Y2 - t.Y1) * (t.Y2 - t.Y1))):0.#} mm, 비아 {board.Vias.Count(v => v.Net == net.Id)}개");
+            KV("핀", $"{net.Pads.Count}개" + (board.IsPowerNet(net) ? " · 전원 넷" : ""), null, true);
+            KV("배선", $"트랙 {ts.Count}개, 길이 {ts.Sum(t => Math.Sqrt((t.X2 - t.X1) * (t.X2 - t.X1) + (t.Y2 - t.Y1) * (t.Y2 - t.Y1))):0.#} mm, 비아 {board.Vias.Count(v => v.Net == net.Id)}개");
             Line(string.Join(", ", net.Pads.Take(12).Select(p => board.Components[p.Comp].Ref + "." + board.Components[p.Comp].Fp.Pads[p.Pad].Name)) + (net.Pads.Count > 12 ? " …" : ""), Color.DimGray);
             if (ts.Count > 0)
             {
@@ -549,13 +634,15 @@ public partial class MainForm
         else
         {
             selTitle.Text = "선택: 없음 (보드)";
-            Line($"{board.Name}  {F(board.Width)} × {F(board.Height)} mm, {board.Rules.Layers}층");
-            Line($"부품 {board.Components.Count}개, 넷 {board.Nets.Count}개");
-            Line(stRoute.Text, Color.FromArgb(40, 60, 120));
+            KV("보드", board.Name, null, true);
+            KV("크기", $"{F(board.Width)} × {F(board.Height)} mm, {board.Rules.Layers}층");
+            KV("부품·넷", $"부품 {board.Components.Count}개, 넷 {board.Nets.Count}개");
+            KV("배선", $"트랙 {board.Tracks.Count}개, 비아 {board.Vias.Count}개");
+            KV("완성률", stRoute.Text, Color.FromArgb(40, 60, 120));
             if (board.Regions.Count > 0) Line($"전원 묶음 영역 {board.Regions.Count}개 — 이름표·테두리를 누르면 고름");
             if (view.MeasureMode) Line("거리 재기 중 (M / Esc 로 끝): 두 점을 클릭", Color.FromArgb(160, 120, 0));
             if (view.LastMeasure != null) Line("마지막 거리: " + view.LastMeasure, Color.FromArgb(160, 120, 0));
-            Line("부품·배선·핀을 클릭하면 여기에 속성이 나옵니다.", Color.Gray);
+            Line("부품·핀·배선·비아를 클릭하면 여기에 속성이 나옵니다.", Color.Gray);
         }
         selBox.ResumeLayout();
     }
@@ -569,6 +656,7 @@ public partial class MainForm
         if (view.SelectedCutout is Cutout kc) return $"{kc}/{kc.PointsText()}/{board.Cutouts.Count}";
         if (view.SelectedText is SilkText stx) return $"{stx.Text}/{stx.X}/{stx.Y}/{stx.H}/{stx.Rot}/{stx.Bottom}";
         if (view.SelectedRegion is PlaceRegion pr) return $"{pr.X1}/{pr.Y1}/{pr.X2}/{pr.Y2}/{pr.Refs.Count}/{board.Regions.Count}";
+        if (view.SelVia is Via sv) return $"{sv.X}/{sv.Y}/{sv.Locked}/{board.Tracks.Count}";
         if (view.SelTrack != null)
         {
             var s = view.SelectedSpan()!;

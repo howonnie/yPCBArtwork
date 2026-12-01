@@ -147,7 +147,7 @@ public partial class BoardView : Control
     /// <summary>부품 하나만 선택 (목록에서 고를 때 등)</summary>
     /// <summary>부품 번호 글자만 고른 상태 (그 부품 번호). 화살표 = 글자 이동, R = 글자 90° 회전, +/- = 글자 크기, 끌기 = 옮기기</summary>
     public int? SelRef;
-    public void SelectOne(int? ci) { SelRef = null; if (ci != null) { SelText = null; SelRegion = null; SelCutout = null; SelSlot = null; } SelComps.Clear(); if (ci != null) SelComps.Add(ci.Value); SelComp = ci; }
+    public void SelectOne(int? ci) { SelRef = null; SelVia = null; SelPin = null; if (ci != null) { SelText = null; SelRegion = null; SelCutout = null; SelSlot = null; } SelComps.Clear(); if (ci != null) SelComps.Add(ci.Value); SelComp = ci; }
     // 선택된 부품들: 여러 개면 모두, 아니면 SelComp 하나
     public List<int> SelectedComps() => Selected();
     List<int> Selected() => SelComps.Count > 0 ? SelComps.OrderBy(i => i).ToList() : SelComp is int s ? new() { s } : new();
@@ -372,7 +372,7 @@ public partial class BoardView : Control
                 if (L == 1 && !ShowBotPad) continue;
                 Color c = p.Smd ? (p.Side == 1 ? CBot : CTop) : p.Comp.Bottom ? CPadTHBot : (L == 1 && ActiveLayer == 1 ? Color.FromArgb(143, 182, 255) : CPadTH);
                 if (SelNet != null && p.Net == SelNet) c = Color.White;
-                FillPad(gr, p, A(c, Alpha(p.Net)));
+                FillPad(gr, p, A(c, Alpha(p.Net) * PinDim(p)));
             }
         }
         using (var hole = new SolidBrush(CBg))
@@ -513,7 +513,7 @@ public partial class BoardView : Control
                     var p = b.PadWorld(ci, i);
                     if (p.Smd ? (p.Side == 1 ? !ShowBotPad : !ShowTopSmd) : !(ShowTop || ShowBotPad)) continue;
                     Color col = hiNets.Contains(p.Net) ? HiCol(p.Net) : p.Smd ? (p.Side == 1 ? CBot : CTop) : p.Comp.Bottom ? CPadTHBot : CPadTH;
-                    FillPad(gr, p, col);
+                    FillPad(gr, p, A(col, PinDim(p)));
                     if (!p.Smd && p.Drill > 0 && Gerber.SlotOf(p) == null) { float r = (float)(p.Drill * scale / 2); gr.FillEllipse(holeB, SX(p.X) - r, SY(p.Y) - r, 2 * r, 2 * r); }
                 }
                 if (!SilkOn(c.Bottom)) continue;
@@ -615,8 +615,11 @@ public partial class BoardView : Control
         }
         if (RoutingNet != null)
             TextRenderer.DrawText(gr, "배선중: " + RoutingNet, Font, new Point(10, Height - 22), Color.White);
+        DrawSelPin(gr);
+        DrawSelVia(gr);
+        DrawTidyBox(gr);
         // 왼쪽 끌기 선택 상자
-        if (boxStart is Point bs)
+        if (boxStart is Point bs && !TidyBoxMode)
         {
             using (var bf = new SolidBrush(Color.FromArgb(40, CSel))) gr.FillRectangle(bf, Math.Min(bs.X, mouse.X), Math.Min(bs.Y, mouse.Y), Math.Abs(mouse.X - bs.X), Math.Abs(mouse.Y - bs.Y));
             using var bp = new Pen(CSel, 1) { DashStyle = DashStyle.Dash };
@@ -705,7 +708,7 @@ public partial class BoardView : Control
         if (Board == null) return;
         mouse = e.Location;
         double x = WX(e.X), y = WY(e.Y);
-        if (e.Button == MouseButtons.Left) SelRef = null;   // 글자를 다시 누르면 아래에서 다시 고름
+        if (e.Button == MouseButtons.Left) { SelRef = null; SelVia = null; SelPin = null; }   // 글자를 다시 누르면 아래에서 다시 고름
         if (e.Button == MouseButtons.Right) rightDown = e.Location;
         // 컷아웃 그리기 도구 / 선택된 컷아웃 손잡이
         if (SlotMouseDown(e, x, y)) return;
@@ -725,6 +728,8 @@ public partial class BoardView : Control
         if (e.Button == MouseButtons.Middle || e.Button == MouseButtons.Right || (e.Button == MouseButtons.Left && Kbd.Mods.HasFlag(Keys.Alt)))
         { StartPan(e.Location); return; }
         if (e.Button != MouseButtons.Left) return;
+        // 다듬기 구역 고르기
+        if (TidyBoxMode) { boxStart = e.Location; Invalidate(); return; }
         // 실크 글자 놓기
         if (pendingText is SilkText pt)
         {
@@ -792,6 +797,13 @@ public partial class BoardView : Control
             if (manual == null && HitPad(x, y) == null && HitTrack(x, y) is Track mt) { SelTrack = mt; SelectionChanged?.Invoke(); Invalidate(); return; }
             ManualClick(e.Location, x, y, e.Clicks >= 2); return;
         }
+        // 비아 클릭: 비아만 고름 (Del 로 지우기). 활성이 '부품'이면 부품이 없는 자리에서만
+        if (!Kbd.Mods.HasFlag(Keys.Shift) && HitVia(x, y) is Via hv && (!PartsActive || HitComp(x, y) == null))
+        {
+            SelComps.Clear(); SelComp = null; SelTrack = null; SelNet = null; SelRegion = null; SelVia = hv;
+            Info?.Invoke($"비아 — 넷 {Board.NetName(hv.Net)}, 지름 {hv.D:0.###} / 드릴 {hv.Drill:0.###}mm, X {hv.X:0.###} Y {hv.Y:0.###}   [Del 지우기 · F11 다듬기]");
+            SelectionChanged?.Invoke(); Invalidate(); return;
+        }
         // 활성이 TOP/BOTTOM 이면 활성 레이어 배선 → 다른 레이어 배선 → 부품 순서로 고름 (Shift 로 부품 여러 개 고를 때는 부품)
         bool shift = Kbd.Mods.HasFlag(Keys.Shift);
         bool ctrl = Kbd.Mods.HasFlag(Keys.Control);   // Ctrl+클릭: 그룹 안의 부품 하나만 고름
@@ -812,6 +824,8 @@ public partial class BoardView : Control
         else if (ci == null || ctrl || !SelComps.Contains(ci.Value)) SelComps.Clear();   // 선택된 무리 안을 누르면 무리째 끌기
         var t = activeTrack ?? (ci == null ? HitTrack(x, y) : null);
         SelTrack = t; SelComp = ci;
+        // 부품의 패드를 눌렀으면 그 핀도 고름 (밝게 + 오른쪽 패널에 핀 정보). 끌면 부품째 이동은 그대로
+        SelPin = ci != null && !shift && PadOf(ci.Value, x, y) is PadWorld spp ? (spp.CompIndex, spp.Idx) : null;
         if (ci != null)   // 수동 위치(Locked) 부품도 손으로는 옮길 수 있음 — 자동배치만 건드리지 않음
         {
             if (SelComps.Count == 0)
@@ -970,6 +984,15 @@ public partial class BoardView : Control
         if (dragComp != null) { if (dragMoved) BoardChanged?.Invoke(); else CancelEdit?.Invoke(); }
         dragComp = null; panning = false; rightComp = null;
         if (rightDragged) { rightDown = null; return; }
+        if (TidyBoxMode && boxStart is Point tbs && Board != null)
+        {
+            boxStart = null;
+            bool dragged = Math.Abs(e.X - tbs.X) + Math.Abs(e.Y - tbs.Y) >= 4;
+            SetTidyBox(false);
+            if (dragged) TidyBox(Math.Min(WX(tbs.X), WX(e.X)), Math.Min(WY(tbs.Y), WY(e.Y)), Math.Max(WX(tbs.X), WX(e.X)), Math.Max(WY(tbs.Y), WY(e.Y)));
+            else Info?.Invoke("다듬기: 끌어서 구역을 고르세요 (F11 로 다시 시작)");
+            Invalidate(); return;
+        }
         if (boxStart is Point bs && Board != null)
         {
             if (Math.Abs(e.X - bs.X) + Math.Abs(e.Y - bs.Y) < 4) { boxStart = null; SelectionChanged?.Invoke(); Invalidate(); return; }   // 끌지 않은 클릭
@@ -1264,7 +1287,7 @@ public partial class BoardView : Control
     // ---------- 부품 그룹 ----------
     /// <summary>부품 그룹 표시·그룹째 고르기 (끄면 그룹을 무시하고 하나씩 고름)</summary>
     public bool ShowGroups = true;
-    /// <summary>G (또는 Ctrl+G): 고른 부품(2개 이상)으로 새 그룹</summary>
+    /// <summary>G: 고른 부품(2개 이상)으로 새 그룹</summary>
     public bool GroupSelected()
     {
         var list = Selected();
@@ -1560,7 +1583,7 @@ public partial class BoardView : Control
         string what = TrackSelLevel switch { 1 => "핀 to 핀 구간", 2 => "넷 전체", _ => "선분" };
         string pins = TrackSelLevel == 1 ? (s.EndPads.Count == 2 ? $"  {s.EndPads[0].Comp.Ref}.{s.EndPads[0].Name} ↔ {s.EndPads[1].Comp.Ref}.{s.EndPads[1].Name}" : "  (한쪽 끝이 갈림길)") : "";
         int locked = s.Tracks.Count(t => t.Locked);
-        return $"{what} — 넷 {net}, 트랙 {s.Tracks.Count}개{(s.Vias.Count > 0 ? $", 비아 {s.Vias.Count}개" : "")}, 길이 {s.Length:0.##}mm, {w}{(locked > 0 ? $", 잠김 {locked}" : "")}{pins}   [E 넓히기 · T 두께 · +/- 0.05mm · K 잠금 · Q 다시 배선 · Del 삭제]";
+        return $"{what} — 넷 {net}, 트랙 {s.Tracks.Count}개{(s.Vias.Count > 0 ? $", 비아 {s.Vias.Count}개" : "")}, 길이 {s.Length:0.##}mm, {w}{(locked > 0 ? $", 잠김 {locked}" : "")}{pins}   [E 넓히기 · F11 다듬기 · Shift+W 두께 · +/- 0.05mm · K 잠금 · Shift+R 다시 배선 · Del 삭제]";
     }
 
     void AfterTrackEdit(bool keep)
@@ -1615,5 +1638,5 @@ public partial class BoardView : Control
         AfterTrackEdit(false);
         return msg + " (Ctrl+Z 되돌리기)";
     }
-    public void ClearSelection() { SelSlot = null; SelCutout = null; SelRef = null; SelText = null; SelRegion = null; SelComps.Clear(); SelComp = null; SelTrack = null; SelNet = null; SelectionChanged?.Invoke(); Invalidate(); }
+    public void ClearSelection() { SelVia = null; SelPin = null; SelSlot = null; SelCutout = null; SelRef = null; SelText = null; SelRegion = null; SelComps.Clear(); SelComp = null; SelTrack = null; SelNet = null; SelectionChanged?.Invoke(); Invalidate(); }
 }
