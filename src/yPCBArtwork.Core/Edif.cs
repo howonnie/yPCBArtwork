@@ -72,7 +72,8 @@ public static partial class Edif
         {
             var id = NameOf(node[1]).Id;
             var d = node[2];
-            string disp = d?.Str ?? d?.Atom ?? id;
+            // (rename id (stringDisplay "표시이름" (display ...))) — OrCAD 넷 별칭은 이렇게 온다
+            string disp = d?.Str ?? d?.Atom ?? (d?.Keyword == "stringdisplay" ? FirstStr(d) : null) ?? id;
             return new Name(id, disp);
         }
         if (k == "name" || k == "array") return NameOf(node[1]);
