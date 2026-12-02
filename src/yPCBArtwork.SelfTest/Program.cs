@@ -68,6 +68,10 @@ Console.WriteLine("== 샘플 (555 블링커)");
 var nl = Edif.Parse(Samples.BlinkerEdf());
 Check(nl.Components.Count == 17 && nl.Nets.Count == 14, $"EDIF 파싱: 부품 {nl.Components.Count}, 넷 {nl.Nets.Count}");
 Check(nl.Warnings.Count == 0, "경고 없음 " + string.Join("; ", nl.Warnings));
+{   // [5aa] OrCAD 넷 별칭: (net (rename VCC (stringDisplay "/VCC" ...)) ...) → 표시 이름 /VCC
+    var al = Edif.Parse(Samples.BlinkerEdf().Replace("(net VCC", "(net (rename VCC (stringDisplay \"/VCC\" (display PARTREFERENCE)))"));
+    Check(al.Nets.Count == nl.Nets.Count && al.Nets.Any(n => n.Name == "/VCC") && !al.Nets.Any(n => n.Name == "VCC"), "[5aa] EDIF 넷 별칭 stringDisplay → /VCC");
+}
 var b = Board.Create(nl);
 Check(b.Warnings.Count == 0, "핀-패드 매핑 " + string.Join("; ", b.Warnings));
 var led = b.Components.First(c => c.Ref == "LED1");
