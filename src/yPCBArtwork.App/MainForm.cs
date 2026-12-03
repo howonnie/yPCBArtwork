@@ -82,6 +82,7 @@ public partial class MainForm : Form
         Item(mFile, "거버에서 배치 가져오기…", (_, _) => ImportGerberPlacement(), "예전 보드의 거버(TOP/BOTTOM 동박, TOP 솔더마스크)를 읽어 부품을 같은 자리·방향에 놓습니다. 부품 번호가 달라도 동박 연결(넷)로 맞춥니다");
         MSep(mFile);
         Item(mFile, "Gerber 출력…", (_, _) => ExportGerber(), null, "F9");
+        Item(mFile, "조립 파일 (BOM · 부품 좌표) 출력…", (_, _) => ExportAssembly(), "부품 목록(BOM)과 부품 좌표(Pick & Place, CPL) CSV 두 파일. 조립 업체(JLCPCB 등) 형식");
         Item(mFile, "인쇄…", (_, _) => ShowPrint(), "1:1 실제 크기 / 배율 / 용지에 맞춤으로 인쇄 (미리보기)", "Ctrl+P");
 
         // ── 편집: 고른 부품에 하는 일 ──
@@ -134,12 +135,19 @@ public partial class MainForm : Form
         Item(mPlace, "모서리 고정홀 넣기…", (_, _) => AddMountingHoles(), "보드 네 귀퉁이에 나사 구멍. 잠긴 부품 H1~H4 로 들어가 자동배치·배선이 피해 갑니다");
         var mCut = new ToolStripMenuItem("보드 안쪽 컷아웃") { ToolTipText = "보드 안에 구멍·슬롯(따낼 자리)을 그립니다. 자동배치·자동배선·동박 채우기가 피해 가고 Gerber 외곽(GKO)에 윤곽이 나갑니다" };
         mPlace.DropDownItems.Add(mCut);
-        Item(mCut, "사각형 그리기", (_, _) => StartCutout(CutTool.Rect), "한 모서리에서 맞은편 모서리까지 끌기", "U");
-        Item(mCut, "원 그리기", (_, _) => StartCutout(CutTool.Circle), "중심을 누르고 반지름만큼 끌기", "U U");
-        Item(mCut, "다각형 그리기", (_, _) => StartCutout(CutTool.Polygon), "꼭짓점을 차례로 클릭, 첫 점 클릭·더블클릭·Enter 로 닫기", "U U U");
-        Item(mCut, "숫자로 넣기…", (_, _) => AddCutoutByNumbers(), "모양과 치수(mm)를 적어 넣기");
+        Item(mCut, "사각형 그리기", (_, _) => StartHoleCutout(CutTool.Rect), "한 모서리에서 맞은편 모서리까지 끌기", "U");
+        Item(mCut, "원 그리기", (_, _) => StartHoleCutout(CutTool.Circle), "중심을 누르고 반지름만큼 끌기", "U U");
+        Item(mCut, "다각형 그리기", (_, _) => StartHoleCutout(CutTool.Polygon), "꼭짓점을 차례로 클릭, 첫 점 클릭·더블클릭·Enter 로 닫기", "U U U");
+        Item(mCut, "숫자로 넣기…", (_, _) => { BoardView.NewKeepout = false; AddCutoutByNumbers(); }, "모양과 치수(mm)를 적어 넣기");
         Item(mCut, "고른 컷아웃 지우기", (_, _) => { if (!view.DeleteSelectedCutout()) stInfo.Text = "먼저 컷아웃 안쪽이나 테두리를 눌러 고르세요"; }, null, "Del");
         Item(mCut, "컷아웃 모두 지우기", (_, _) => ClearCutouts(), "실행취소 가능");
+        var mKeep = new ToolStripMenuItem("동박 금지 영역") { ToolTipText = "보드는 그대로 두고 트랙·비아·동박 채우기만 못 들어가게 할 자리 (안테나 아래, 나사 머리, 방열판 자리 등). 부품은 놓을 수 있습니다" };
+        mPlace.DropDownItems.Add(mKeep);
+        Item(mKeep, "사각형 그리기", (_, _) => StartKeepout(CutTool.Rect), "한 모서리에서 맞은편 모서리까지 끌기 (그리는 동안 U 로 모양 바꾸기)");
+        Item(mKeep, "원 그리기", (_, _) => StartKeepout(CutTool.Circle), "중심을 누르고 반지름만큼 끌기");
+        Item(mKeep, "다각형 그리기", (_, _) => StartKeepout(CutTool.Polygon), "꼭짓점을 차례로 클릭, 첫 점 클릭·더블클릭·Enter 로 닫기");
+        Item(mKeep, "숫자로 넣기…", (_, _) => { BoardView.NewKeepout = true; AddCutoutByNumbers(); }, "모양과 치수(mm)를 적어 넣기");
+        Item(mKeep, "금지 영역 모두 지우기", (_, _) => ClearKeepouts(), "실행취소 가능");
         var mSlot = new ToolStripMenuItem("슬롯홀") { ToolTipText = "보드에 길쭉한 구멍(슬롯)이나 둥근 구멍을 뚫습니다. 도금/비도금, Gerber 드릴에 G85 슬롯으로 나갑니다" };
         mPlace.DropDownItems.Add(mSlot);
         Item(mSlot, "슬롯홀 그리기", (_, _) => ToggleSlotTool(), "한쪽 끝 중심에서 다른 쪽 끝까지 끌기, 클릭만 = 둥근 구멍. 폭·도금은 오른쪽 패널", "O");
@@ -178,6 +186,9 @@ public partial class MainForm : Form
         MSep(mRoute);
         Item(mRoute, "배선 다듬기 (고른 구간 / 구역)", (_, _) => TidyCommand(), "고른 배선을 0/45/90° 로 반듯하게, 계단·지그재그·쓸모없는 비아·꼬리 정리. 아무것도 안 골랐으면 구역을 끌어서 고름", "F11");
         Item(mRoute, "배선 다듬기 (보드 전체)…", (_, _) => TidyAllCommand(), null, "Shift+F11");
+        MSep(mRoute);
+        Item(mRoute, "티어드롭 넣기", (_, _) => AddTeardrops(), "트랙이 패드·비아로 들어가는 끝을 물방울 모양으로 넓힘 (드릴 어긋남·끊어짐 방지). 간격이 모자란 곳은 건너뜀. 다시 누르면 새로 만듦");
+        Item(mRoute, "티어드롭 지우기", (_, _) => RemoveTeardrops(), "자동배선·다듬기는 시작할 때 티어드롭을 알아서 지웁니다");
         MSep(mRoute);
         btnPour = Item(mRoute, "동박 채우기", (_, _) => TogglePour(), "동박이 없으면 설계규칙의 '채우기 넷'으로 채우고, 있으면 제거합니다 (실행취소 가능)");
         Sep();
@@ -231,6 +242,7 @@ public partial class MainForm : Form
         Item(mView, "화면 맞춤", (_, _) => view.Fit(), null, "Home / F");
         Item(mView, "확대", (_, _) => view.ZoomBy(1.25), "고른 것이 없을 때 + 키", "+");
         Item(mView, "축소", (_, _) => view.ZoomBy(1 / 1.25), "고른 것이 없을 때 - 키", "-");
+        Item(mView, "찾기 (부품 번호 · 값 · 넷)…", (_, _) => FindDialog(), "부품 번호(U5)·값(10K)·넷 이름(GND)을 적으면 그 자리로 가서 고릅니다", "Ctrl+F");
         Item(mView, "선택한 부품으로 화면 이동", (_, _) => { if (!view.GoToSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, null, "F2");
         Item(mView, "활성 레이어 바꾸기 (TOP → BOTTOM → 부품)", (_, _) => view.CycleActive(), "클릭할 때 활성인 것을 먼저 고릅니다", "L");
         var mHelp = Menu("도움말", "사용설명서·단축키·버전");
@@ -1170,6 +1182,8 @@ public partial class MainForm : Form
         Snapshot();
         Log("── 자동배선 시작 ──");
         routeWatch = Stopwatch.StartNew();
+        int tears = Teardrops.Remove(board);   // 티어드롭은 배선이 끝난 뒤 다시 넣음
+        if (tears > 0) Log($"  티어드롭 {tears}개를 지우고 시작 (배선 뒤 배선 ▾ ▸ 티어드롭 넣기)");
         router = new Router(board, Log);
         routeTotal = Math.Max(1, router.Remaining);
         btnStop.Enabled = true; btnRoute.Enabled = false; progress.Visible = true; progress.Value = 0;
@@ -1257,6 +1271,7 @@ public partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { SaveAs(); return true; }
         if (keyData == (Keys.Control | Keys.O)) { OpenEdfDialog(); return true; }
         if (keyData == (Keys.Control | Keys.P)) { ShowPrint(); return true; }
+        if (keyData == (Keys.Control | Keys.F)) { FindDialog(); return true; }
         // 선택한 부품 화살표 이동: 한 칸(MoveStep), Shift = 0.254mm, Ctrl = 0.0254mm
         if (BoardKeys && !view.ManualMode)
         {

@@ -21,6 +21,10 @@ public partial class BoardView
     int cutDrag = -1;                                      // 고치기: 0 = 이동, 1.. = 손잡이 번호 + 1
     Cutout? cutStart; double cutSx, cutSy; bool cutMoved;
     static readonly Color CCut = Color.FromArgb(255, 170, 60);
+    /// <summary>금지 영역 색 (동박 금지 — 구멍 아님)</summary>
+    static readonly Color CKeep = Color.FromArgb(230, 70, 200);
+    /// <summary>다음에 그리는 컷아웃을 금지 영역으로 (배치 ▾ ▸ 동박 금지 영역 메뉴가 켬)</summary>
+    public static bool NewKeepout;
 
     double CutGrid => Kbd.Mods.HasFlag(Keys.Control) ? 0.05 : MoveStep;
     (double x, double y) CutSnap(double x, double y) { double g = CutGrid; return (Math.Round(Math.Round(x / g) * g, 4), Math.Round(Math.Round(y / g) * g, 4)); }
@@ -72,9 +76,10 @@ public partial class BoardView
         k.RoundAll();
         if (!k.Valid) { Info?.Invoke("컷아웃이 너무 작습니다 — 다시 그리세요"); return; }
         BeforeEdit?.Invoke();
+        k.Keepout = NewKeepout;
         Board.Cutouts.Add(k);
         SelectCutout(Board.Cutouts.Count - 1);
-        Info?.Invoke($"컷아웃 {Board.Cutouts.Count} 추가: {k}  (계속 그리거나 Esc 로 끝)");
+        Info?.Invoke($"{(k.Keepout ? "금지 영역" : "컷아웃")} {Board.Cutouts.Count} 추가: {k}  (계속 그리거나 Esc 로 끝)");
         BoardChanged?.Invoke();
     }
 
@@ -294,7 +299,7 @@ public partial class BoardView
     {
         if (Board == null || Board.Cutouts.Count == 0) return;
         using var bg = new SolidBrush(CBg);
-        foreach (var k in Board.Cutouts) { using var gp = CutPath(k, SX, SY); gr.FillPath(bg, gp); }
+        foreach (var k in Board.Cutouts) { if (k.Keepout) continue; using var gp = CutPath(k, SX, SY); gr.FillPath(bg, gp); }
     }
 
     /// <summary>맨 위: 컷아웃 윤곽·선택 손잡이·그리는 중인 모양</summary>
@@ -306,9 +311,21 @@ public partial class BoardView
         {
             var k = Board.Cutouts[i]; bool sel = i == SelCutout;
             using var gp = CutPath(k, SX, SY);
-            gr.FillPath(dim, gp);
-            using (var ep = new Pen(sel ? CSel : CEdge, sel ? 2f : 1.5f)) gr.DrawPath(ep, gp);
-            using (var hp = new HatchBrush(HatchStyle.WideDownwardDiagonal, Color.FromArgb(sel ? 90 : 45, sel ? CSel : CEdge), Color.Transparent)) gr.FillPath(hp, gp);
+            if (k.Keepout)
+            {
+                // 금지 영역: 구멍이 아니므로 흐리게 덮지 않고 자홍 점선 + 십자 빗금
+                using (var ep = new Pen(sel ? CSel : CKeep, sel ? 2f : 1.5f) { DashStyle = DashStyle.Dash }) gr.DrawPath(ep, gp);
+                using (var hp = new HatchBrush(HatchStyle.DiagonalCross, Color.FromArgb(sel ? 90 : 55, sel ? CSel : CKeep), Color.Transparent)) gr.FillPath(hp, gp);
+                var kb = k.Bounds();
+                using var kf = new Font("Malgun Gothic", 8f); using var kbr = new SolidBrush(sel ? CSel : CKeep);
+                gr.DrawString("동박 금지", kf, kbr, SX(kb.X1) + 2, SY(kb.Y1) + 2);
+            }
+            else
+            {
+                gr.FillPath(dim, gp);
+                using (var ep = new Pen(sel ? CSel : CEdge, sel ? 2f : 1.5f)) gr.DrawPath(ep, gp);
+                using (var hp = new HatchBrush(HatchStyle.WideDownwardDiagonal, Color.FromArgb(sel ? 90 : 45, sel ? CSel : CEdge), Color.Transparent)) gr.FillPath(hp, gp);
+            }
             if (sel)
             {
                 using var hb = new SolidBrush(CSel); using var hpn = new Pen(Color.Black);

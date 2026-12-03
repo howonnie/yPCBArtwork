@@ -16,6 +16,7 @@ public partial class MainForm
     /// <summary>U: 사각형 → 원 → 다각형 → 끝</summary>
     void CycleCutoutTool()
     {
+        if (view.CutoutTool == CutTool.None) BoardView.NewKeepout = false;   // U 로 새로 시작하면 구멍(컷아웃)
         var next = view.CutoutTool switch { CutTool.None => CutTool.Rect, CutTool.Rect => CutTool.Circle, CutTool.Circle => CutTool.Polygon, _ => CutTool.None };
         if (view.ManualMode && next != CutTool.None) ToggleManual();
         view.SetCutoutTool(next);
@@ -24,10 +25,10 @@ public partial class MainForm
 
     void ClearCutouts()
     {
-        if (board == null || board.Cutouts.Count == 0) { stInfo.Text = "지울 컷아웃이 없습니다"; return; }
+        if (board == null || !board.Cutouts.Any(k => !k.Keepout)) { stInfo.Text = "지울 컷아웃이 없습니다"; return; }
         Snapshot();
-        int n = board.Cutouts.Count;
-        board.Cutouts.Clear(); view.SelCutout = null;
+        int n = board.Cutouts.RemoveAll(k => !k.Keepout);   // 금지 영역은 남김
+        view.SelCutout = null;
         stInfo.Text = $"컷아웃 {n}개를 지웠습니다 (Ctrl+Z 로 되돌리기)";
         RefreshAll(); UpdateSidePanel(); view.Invalidate();
     }
@@ -101,6 +102,7 @@ public partial class MainForm
             lastCutShape = s;
             k.RoundAll();
             Snapshot();
+            k.Keepout = BoardView.NewKeepout;
             board.Cutouts.Add(k);
             view.SelectCutout(board.Cutouts.Count - 1);
             stInfo.Text = $"컷아웃 {board.Cutouts.Count} 추가: {k}";

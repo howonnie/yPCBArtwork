@@ -19,13 +19,18 @@ public class Cutout
     public double X, Y, R;
     /// <summary>다각형: 꼭짓점 [x, y] (3개 이상, 닫힌 도형 — 마지막 점에서 첫 점으로 이어짐)</summary>
     public List<double[]> Pts = new();
+    /// <summary>금지 영역 (keepout): 구멍이 아니라 동박(트랙·비아·동박 채우기)만 못 들어가는 자리. 부품은 놓을 수 있고 Gerber 외곽에 안 나감</summary>
+    public bool Keepout;
+    /// <summary>둥근 보드 모서리로 생긴 계산용 조각 (저장 안 함)</summary>
+    [JsonIgnore] public bool Corner;
+    [JsonIgnore] public string? Label;
 
     public static Cutout Rect(double x1, double y1, double x2, double y2) => new()
     { Shape = CutoutShape.Rect, X1 = Math.Min(x1, x2), Y1 = Math.Min(y1, y2), X2 = Math.Max(x1, x2), Y2 = Math.Max(y1, y2) };
     public static Cutout Circle(double x, double y, double r) => new() { Shape = CutoutShape.Circle, X = x, Y = y, R = Math.Abs(r) };
     public static Cutout Polygon(IEnumerable<(double x, double y)> pts) => new() { Shape = CutoutShape.Polygon, Pts = pts.Select(p => new[] { p.x, p.y }).ToList() };
 
-    public string Kind => Shape switch { CutoutShape.Rect => "사각형", CutoutShape.Circle => "원", _ => "다각형" };
+    public string Kind => Corner ? "둥근 모서리" : (Keepout ? "금지 " : "") + Shape switch { CutoutShape.Rect => "사각형", CutoutShape.Circle => "원", _ => "다각형" };
     public override string ToString() => Shape switch
     {
         CutoutShape.Rect => $"사각형 {X2 - X1:0.###} × {Y2 - Y1:0.###} mm  ({X1:0.###}, {Y1:0.###})",
@@ -171,7 +176,7 @@ public class Cutout
         foreach (var p in Pts) { p[0] = R4(p[0]); p[1] = R4(p[1]); }
     }
 
-    public Cutout Clone() => new() { Shape = Shape, X1 = X1, Y1 = Y1, X2 = X2, Y2 = Y2, X = X, Y = Y, R = R, Pts = Pts.Select(p => (double[])p.Clone()).ToList() };
+    public Cutout Clone() => new() { Shape = Shape, X1 = X1, Y1 = Y1, X2 = X2, Y2 = Y2, X = X, Y = Y, R = R, Keepout = Keepout, Pts = Pts.Select(p => (double[])p.Clone()).ToList() };
 
     // ---------- 편집 손잡이 ----------
     /// <summary>손잡이 위치 (사각형 8개: 왼위·위·오른위·오른·오른아래·아래·왼아래·왼, 원 4개: 오른·아래·왼·위 (반지름), 다각형: 꼭짓점)</summary>
@@ -247,6 +252,7 @@ public class Cutout
         if (cs == null) return false;
         foreach (var c in cs)
         {
+            if (c.Keepout) continue;   // 금지 영역은 동박만 금지 (부품·글자는 놓을 수 있음)
             var b = c.Bounds();
             if (r.X2 + margin <= b.X1 || r.X1 - margin >= b.X2 || r.Y2 + margin <= b.Y1 || r.Y1 - margin >= b.Y2) continue;
             if (c.RectDist(r) < margin) return true;

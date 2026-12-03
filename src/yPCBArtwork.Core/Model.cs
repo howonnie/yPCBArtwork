@@ -127,6 +127,8 @@ public class Track
     public int Net, Layer;
     public double X1, Y1, X2, Y2, W;
     public bool Locked, Auto;
+    /// <summary>티어드롭 (패드·비아로 들어가는 트랙 끝을 넓히는 보조 트랙). 티어드롭 넣기/지우기·자동배선·다듬기가 다시 만듦</summary>
+    public bool Tear;
 }
 
 public class Via
@@ -160,6 +162,12 @@ public class Rules
     public double ThermalGap = 0;      // 써멀 패드 둘레 간격 (0 = 동박 여유와 같게)
     public double ThermalSpoke = 0.3;  // 써멀 스포크 폭 (패드보다 넓으면 패드 짧은 변으로 줄임)
     public bool PourFanout = false;    // SMD 패드 → 비아로 평면까지 내리기   // pour 레이어를 다른 넷이 쓸 때의 추가 비용 (평면을 덜 쪼개도록)
+    // ── 제조 · 출력 (v0.18.0) ──
+    public double CornerRadius = 0;    // 보드 네 모서리 둥글게 (반지름 mm, 0 = 직각)
+    public double MaskMargin = 0.1;    // 솔더마스크 열림: 패드보다 한쪽으로 이만큼 크게 (mm)
+    public double PasteMargin = 0;     // 솔더 페이스트(메탈 마스크): SMD 패드보다 한쪽으로 이만큼 크게 (음수 = 작게)
+    public double TearLength = 1.0;    // 티어드롭 길이: 패드 가장자리에서 패드 폭 × 이 값 (최대 2mm)
+    public double TearWidth = 0.9;     // 티어드롭 폭: 패드 폭 × 이 값
     public Rules Clone() => (Rules)MemberwiseClone();
 }
 
@@ -202,6 +210,44 @@ public class Board
     /// <summary>슬롯홀 (길쭉한 구멍·둥근 구멍, 도금/비도금). 배선·동박·배치 금지, Gerber 드릴에 G85 슬롯. 프로젝트에 저장</summary>
     public List<SlotHole> Slots = new();
     [JsonIgnore] public List<string> Warnings = new();
+
+    /// <summary>둥근 모서리(Rules.CornerRadius)로 잘려 나가는 네 귀퉁이 조각 (계산값, 저장 안 함)</summary>
+    public List<Cutout> CornerCutouts()
+    {
+        var o = new List<Cutout>();
+        double r = Math.Min(Rules.CornerRadius, Math.Min(Width, Height) / 2);
+        if (r < 0.05) return o;
+        const int n = 16;
+        foreach (var (cx, cy, kx, ky) in new[] { (r, r, 0.0, 0.0), (Width - r, r, Width, 0.0), (Width - r, Height - r, Width, Height), (r, Height - r, 0.0, Height) })
+        {
+            var pts = new List<(double, double)> { (kx, ky) };
+            double a0 = Math.Atan2(ky - cy, kx - cx);   // 모서리 방향 ±45°
+            for (int i = 0; i <= n; i++) { double a = a0 - Math.PI / 4 + Math.PI / 2 * i / n; pts.Add((cx + r * Math.Cos(a), cy + r * Math.Sin(a))); }
+            var k = Cutout.Polygon(pts); k.Corner = true; k.Label = "둥근 모서리";
+            o.Add(k);
+        }
+        return o;
+    }
+    /// <summary>동박·배선이 피해야 할 모든 '컷아웃': 사용자 컷아웃 + 금지 영역 + 둥근 모서리 조각</summary>
+    public List<Cutout> CopperCutouts()
+    {
+        var c = CornerCutouts();
+        if (c.Count == 0) return Cutouts ?? new();
+        c.InsertRange(0, Cutouts ?? new());
+        return c;
+    }
+    /// <summary>부품·글자가 피해야 할 컷아웃: 구멍(사용자 컷아웃) + 둥근 모서리 조각 (금지 영역은 동박만 금지라 빠짐)</summary>
+    public List<Cutout> PlaceCutouts() => CopperCutouts().Where(k => !k.Keepout).ToList();
+    /// <summary>보드 외곽 윤곽 (둥근 모서리 반영, 시계 방향 꼭짓점). 화면·인쇄·Gerber 용</summary>
+    public List<(double x, double y)> OutlinePts(int seg = 16)
+    {
+        double r = Math.Min(Rules.CornerRadius, Math.Min(Width, Height) / 2);
+        if (r < 0.05) return new() { (0, 0), (Width, 0), (Width, Height), (0, Height) };
+        var o = new List<(double, double)>();
+        foreach (var (cx, cy, a0) in new[] { (r, r, Math.PI), (Width - r, r, -Math.PI / 2), (Width - r, Height - r, 0.0), (r, Height - r, Math.PI / 2) })
+            for (int i = 0; i <= seg; i++) { double a = a0 + Math.PI / 2 * i / seg; o.Add((cx + r * Math.Cos(a), cy + r * Math.Sin(a))); }
+        return o;
+    }
 
     // ---------- 생성 ----------
     public static Board Create(Netlist? nl, Rules? rules = null)

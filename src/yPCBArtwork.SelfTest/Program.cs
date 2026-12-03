@@ -159,7 +159,7 @@ Gerber.WriteZip(Gerber.ExportAll(b), zipPath);
 using (var z = ZipFile.OpenRead(zipPath))
 {
     var names = z.Entries.Select(e => e.Name).ToList();
-    Check(names.Count == 8 && names.Any(n => n.EndsWith(".GTL")) && names.Any(n => n.EndsWith(".DRL")), "Gerber ZIP: " + string.Join(", ", names));
+    Check(names.Count == 8 + (b.AllPads().Any(p => p.Smd && p.Side == 0) ? 1 : 0) + (b.AllPads().Any(p => p.Smd && p.Side == 1) ? 1 : 0) && names.Any(n => n.EndsWith(".GTL")) && names.Any(n => n.EndsWith(".DRL")), "Gerber ZIP: " + string.Join(", ", names));
     using var sr = new StreamReader(z.Entries.First(e => e.Name.EndsWith(".GTL")).Open());
     var gtl = sr.ReadToEnd();
     Check(gtl.Contains("%FSLAX46Y46*%") && gtl.TrimEnd().EndsWith("M02*"), "GTL 헤더/종료");
@@ -1157,6 +1157,107 @@ Console.WriteLine("== 배선 다듬기 (TrackTidy)");
     var rAll = TrackTidy.TidyAll(ba);
     if (ba.Pours.Count > 0) PourFiller.Fill(ba);
     Check(Clr(ba) <= ca && Unrouted(ba) <= ua, $"보드 전체 다듬기: {rAll.Summary()} — 간격 오류 {ca} → {Clr(ba)}, 미연결 {ua} → {Unrouted(ba)}");
+}
+
+Console.WriteLine("\n[6a~6f] v0.18.0 일반 PCB 기능 (티어드롭·페이스트·BOM/CPL·금지 영역·둥근 모서리)");
+{
+    // 샘플 보드를 스루홀 위주로 키워 배선
+    var tb = Board.Create(Edif.Parse(Samples.BlinkerEdf())); tb.Rules.PourNets = "";
+    Placer.Place(tb, true); Router.RouteAll(tb);
+    int clr0 = Drc.Run(tb).Count(e => e.Type is "clearance" or "edge");
+    var c0 = Connectivity.Compute(tb);
+    // [6a] 티어드롭
+    var tr = Teardrops.Add(tb);
+    int nTear = tb.Tracks.Count(t => t.Tear);
+    var c1 = Connectivity.Compute(tb);
+    int clr1 = Drc.Run(tb).Count(e => e.Type is "clearance" or "edge");
+    Check(nTear > 0 && tr.Pads + tr.Vias > 0, $"[6a] {tr.Summary()}");
+    Check(c1.Done == c0.Done && clr1 <= clr0, $"[6a] 티어드롭 뒤 연결 {c0.Done} → {c1.Done}, 간격 오류 {clr0} → {clr1}");
+    Check(tb.Tracks.Where(t => t.Tear).All(t => tb.AllPads().Any(p => p.Net == t.Net && Geom.PadSegDist(p, t.X1, t.Y1, t.X1, t.Y1) <= 0) || tb.Vias.Any(v => v.Net == t.Net && Math.Sqrt((v.X - t.X1) * (v.X - t.X1) + (v.Y - t.Y1) * (v.Y - t.Y1)) <= v.D / 2)),
+        "[6a] 티어드롭 보조 트랙은 모두 자기 넷 패드·비아 안에서 시작");
+    var tr2 = Teardrops.Add(tb);
+    Check(tb.Tracks.Count(t => t.Tear) == nTear && tr2.Removed == nTear, "[6a] 다시 넣으면 예전 것을 지우고 같은 수로 새로 만듦");
+    Check(Board.Deserialize(tb.Serialize()).Tracks.Count(t => t.Tear) == nTear, "[6a] 티어드롭 저장/불러오기");
+    var td = tb.DeepClone(); var rTidy = TrackTidy.TidyAll(td);
+    Check(td.Tracks.All(t => !t.Tear) && rTidy.TearsRemoved == nTear, "[6a] 보드 전체 다듬기는 티어드롭을 먼저 지움");
+    Check(Teardrops.Remove(tb) == nTear && tb.Tracks.All(t => !t.Tear), "[6a] 티어드롭 지우기");
+    // 파인피치(0.3mm 폭 패드)에는 안 넣음
+    var fp = new Board { Width = 20, Height = 20 };
+    fp.Nets.Add(new Net { Id = 1, Name = "A" });
+    var fc = new Component { Ref = "U1", FpName = "X", X = 10, Y = 10, Fp = new Footprint { Pads = { new PadDef { Name = "1", W = 0.3, H = 1.5, Smd = true } }, Courtyard = new RectD(-1, -1, 1, 1) }, PadNet = new[] { 1 } };
+    fp.Components.Add(fc); fp.Nets[0].Pads.Add(new PadRef(0, 0));
+    fp.Tracks.Add(new Track { Net = 1, Layer = 0, X1 = 10, Y1 = 10, X2 = 10, Y2 = 4, W = 0.254 });
+    Check(Teardrops.Add(fp).Tracks == 0, "[6a] 좁은 패드(트랙 폭과 비슷)에는 티어드롭 안 넣음");
+    fc.Fp.Pads[0].W = 1.6; fc.Fp.Pads[0].H = 1.6; fc.Fp.Pads[0].Shape = PadShape.Circle;
+    var big = Teardrops.Add(fp);
+    Check(big.Pads == 1 && fp.Tracks.Where(t => t.Tear).All(t => t.Y2 < 10 - 0.8 && t.Y2 >= 10 - 0.8 - 2.01), $"[6a] 둥근 1.6mm 패드: 티어드롭 {big.Tracks}개, 패드 위쪽 트랙 위에서 끝남");
+
+    // [6b] 솔더 페이스트 레이어
+    var g = Gerber.ExportAll(tb);
+    bool anySmdTop = tb.AllPads().Any(p => p.Smd && p.Side == 0);
+    Check(!anySmdTop || (g.Keys.Any(k => k.EndsWith(".GTP")) && g.First(kv => kv.Key.EndsWith(".GTP")).Value.Contains("Paste,Top")), "[6b] SMD 패드가 있으면 GTP(상면 페이스트) 출력");
+    var sm = new Board { Width = 20, Height = 20 }; sm.Nets.Add(new Net { Id = 1, Name = "A" });
+    sm.Components.Add(new Component { Ref = "R1", FpName = "X", X = 5, Y = 5, Fp = new Footprint { Pads = { new PadDef { Name = "1", W = 1, H = 0.8, Smd = true }, new PadDef { Name = "2", X = 3, W = 1.6, H = 1.6, Drill = 0.9, Shape = PadShape.Circle } }, Courtyard = new RectD(-1, -1, 4, 1) }, PadNet = new[] { 1, 1 } });
+    sm.Rules.PasteMargin = -0.05;
+    var gs = Gerber.ExportAll(sm);
+    var gtp = gs.First(kv => kv.Key.EndsWith(".GTP")).Value;
+    Check(gtp.Contains("R,0.9000X0.7000") && !gtp.Contains("C,1.6") && !gs.Keys.Any(k => k.EndsWith(".GBP")), "[6b] 페이스트는 SMD 패드만, 여유 -0.05 반영 (1×0.8 → 0.9×0.7), BOTTOM SMD 없으면 GBP 없음");
+    sm.Rules.MaskMargin = 0.05;
+    Check(Gerber.ExportAll(sm).First(kv => kv.Key.EndsWith(".GTS")).Value.Contains("R,1.1000X0.9000"), "[6b] 솔더마스크 여유 설정 (0.05 → 1.1×0.9)");
+
+    // [6c] BOM / CPL
+    var bom = Assembly.BomCsv(tb); var cplTxt = Assembly.CplCsv(tb);
+    int nParts = Assembly.Parts(tb).Count();
+    var bomQty = bom.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Sum(l => int.Parse(System.Text.RegularExpressions.Regex.Match(l, @",(\d+),(Top|Bottom|Top\+Bottom)$").Groups[1].Value));
+    Check(bom.StartsWith("Comment,Designator,Footprint,Quantity") && bomQty == nParts, $"[6c] BOM: 부품 {nParts}개 = 수량 합 {bomQty}, {Assembly.BomRows(tb).Count}줄");
+    Check(cplTxt.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length == nParts + 1 && cplTxt.Contains("Mid X") && cplTxt.Contains("mm,Top,"), "[6c] CPL: 부품마다 한 줄 (Designator, Mid X/Y mm, Layer, Rotation)");
+    var rc = new Component { Ref = "Q1", Rot = 90 };
+    Check(Assembly.CplRotation(rc) == 270 && Assembly.CplRotation(new Component { Rot = 0 }) == 0, "[6c] CPL 회전: 화면 시계 방향 90° → 반시계 표준 270°");
+    var refsSorted = Assembly.BomRows(tb).SelectMany(r => r.refs).ToList();
+    Check(string.Compare(Assembly.NaturalKey("R2"), Assembly.NaturalKey("R10"), StringComparison.Ordinal) < 0, "[6c] 부품 번호 자연 정렬 (R2 < R10)");
+    var tmp = Path.Combine(Path.GetTempPath(), "ypcb_asm_test.csv");
+    var wrote = Assembly.Write(tb, tmp);
+    Check(wrote.Count == 2 && wrote.All(File.Exists) && File.ReadAllBytes(wrote[0])[0] == 0xEF, "[6c] BOM·CPL 파일 쓰기 (UTF-8 BOM 포함)");
+    foreach (var w in wrote) File.Delete(w);
+
+    // [6d] 동박 금지 영역: 배선·동박이 피하고, 부품은 허용, Gerber 외곽에 안 나감
+    var kb = Board.Create(Edif.Parse(Samples.BlinkerEdf())); kb.Rules.PourNets = "GND:B";
+    Placer.Place(kb, true);
+    var ko = Cutout.Rect(kb.Width * 0.35, kb.Height * 0.3, kb.Width * 0.65, kb.Height * 0.7); ko.Keepout = true;
+    kb.Cutouts.Add(ko);
+    Router.RouteAll(kb); PourFiller.Fill(kb);
+    double m = kb.Rules.EdgeClear - 1e-3;
+    // 금지 영역 안·가장자리에 놓인 패드로 들어가는 배선은 어쩔 수 없음 → 그 패드에서 2mm 안의 트랙은 빼고 봄
+    var padsIn = kb.AllPads().Where(p => ko.PadDist(p) < m + 0.5).ToList();
+    bool NearPadIn(Track t) => padsIn.Any(p => p.Net == t.Net && (Math.Abs(p.X - t.X1) + Math.Abs(p.Y - t.Y1) < 2.5 || Math.Abs(p.X - t.X2) + Math.Abs(p.Y - t.Y2) < 2.5));
+    bool trkOut = kb.Tracks.All(t => NearPadIn(t) || ko.SegDist(t.X1, t.Y1, t.X2, t.Y2) - t.W / 2 >= m) && kb.Vias.All(v => ko.Dist(v.X, v.Y) - v.D / 2 >= m);
+    bool pourOut = kb.Pours.All(q => q.Rects.All(r => { for (int j = r[1]; j <= r[3]; j++) for (int i = r[0]; i <= r[2]; i++) if (ko.Dist(i * q.G, j * q.G) < m) return false; return true; }));
+    Check(trkOut && pourOut, $"[6d] 금지 영역: 트랙·비아·동박 채우기가 들어가지 않음 (영역 안 패드 {padsIn.Count}개로 가는 배선만 예외)");
+    var placeErr = Drc.Run(kb).Where(e => e.Type == "placement" && e.Msg.Contains("금지")).ToList();
+    Check(placeErr.Count == 0 && !Cutout.RectHits(kb.Cutouts, new RectD(ko.X1 + 1, ko.Y1 + 1, ko.X1 + 2, ko.Y1 + 2), 0.5), "[6d] 금지 영역 안 부품은 허용 (DRC placement 없음, 배치 충돌 아님)");
+    var gko = Gerber.ExportAll(kb).First(kv => kv.Key.EndsWith(".GKO")).Value;
+    Check(gko.Split('\n').Count(l => l.EndsWith("D01*")) == 4, "[6d] 금지 영역은 Gerber 외곽(GKO)에 안 나감");
+    var kt = new Track { Net = kb.Nets[0].Id, Layer = 0, X1 = (ko.X1 + ko.X2) / 2, Y1 = ko.Y1 + 1, X2 = (ko.X1 + ko.X2) / 2, Y2 = ko.Y2 - 1, W = 0.25 };
+    kb.Tracks.Add(kt);
+    Check(Drc.Run(kb).Any(e => e.Type == "edge" && e.Msg.Contains("금지 영역")), "[6d] 금지 영역 안 트랙은 DRC 'edge' 오류");
+    kb.Tracks.Remove(kt);
+    Check(Board.Deserialize(kb.Serialize()).Cutouts.Single().Keepout, "[6d] 금지 영역 저장/불러오기");
+
+    // [6e] 둥근 모서리
+    var rb = Board.Create(Edif.Parse(Samples.BlinkerEdf())); rb.Rules.PourNets = "GND:B"; rb.Rules.CornerRadius = 3;
+    Placer.Place(rb, true); Router.RouteAll(rb); PourFiller.Fill(rb);
+    double Rr = 3; var cc = new[] { (Rr, Rr), (rb.Width - Rr, Rr), (rb.Width - Rr, rb.Height - Rr), (Rr, rb.Height - Rr) };
+    bool InCornerZone(double x, double y, double need) => cc.Any(c => Math.Abs(x - c.Item1) >= 0 && ((x < Rr && y < Rr && c == cc[0]) || (x > rb.Width - Rr && y < Rr && c == cc[1]) || (x > rb.Width - Rr && y > rb.Height - Rr && c == cc[2]) || (x < Rr && y > rb.Height - Rr && c == cc[3])) && Math.Sqrt((x - c.Item1) * (x - c.Item1) + (y - c.Item2) * (y - c.Item2)) > Rr - need);
+    bool pourOk = rb.Pours.All(q => q.Rects.All(r => { for (int j = r[1]; j <= r[3]; j++) for (int i = r[0]; i <= r[2]; i++) if (InCornerZone(i * q.G, j * q.G, rb.Rules.EdgeClear - 0.01)) return false; return true; }));
+    Check(rb.CornerCutouts().Count == 4 && pourOk, "[6e] 둥근 모서리 R3: 동박이 둥근 외곽 여유를 지킴");
+    Check(!Drc.Run(rb).Any(e => e.Msg.Contains("둥근 모서리") && e.Type != "edge") && Drc.Run(rb).Count(e => e.Type is "edge" or "placement") == 0, "[6e] 둥근 모서리 보드 DRC 외곽·배치 오류 0");
+    var gk = Gerber.ExportAll(rb).First(kv => kv.Key.EndsWith(".GKO")).Value;
+    Check(gk.Split('\n').Count(l => l.EndsWith("D01*")) > 40 && !gk.Contains("X0Y0D") && !gk.Contains("X0Y0"), "[6e] GKO 외곽: 원호를 선분으로 (꼭짓점 (0,0) 없음)");
+    var op = rb.OutlinePts();
+    Check(op.All(p => p.x >= -1e-9 && p.y >= -1e-9 && p.x <= rb.Width + 1e-9 && p.y <= rb.Height + 1e-9) && !op.Any(p => p.x < 1e-6 && p.y < 1e-6), "[6e] 외곽 점은 보드 안, 모서리 점 없음");
+    var pc = new Component { Ref = "X1", X = 1.2, Y = 1.2, Fp = new Footprint { Courtyard = new RectD(-0.5, -0.5, 0.5, 0.5) } };
+    Check(Cutout.RectHits(rb.CopperCutouts(), Board.Courtyard(pc), 0.5) && !Cutout.RectHits(rb.Cutouts, Board.Courtyard(pc), 0.5), "[6e] 모서리 조각 안 부품은 배치 충돌");
+    Check(Board.Deserialize(rb.Serialize()).Rules.CornerRadius == 3 && Board.Deserialize(rb.Serialize()).Cutouts.Count == 0, "[6e] 반지름 저장, 모서리 조각은 저장 안 함");
 }
 
 Console.WriteLine(failures == 0 ? "\n전체 통과" : $"\n실패 {failures}건");
