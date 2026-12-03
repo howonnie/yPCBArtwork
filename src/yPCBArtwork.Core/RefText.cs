@@ -81,14 +81,17 @@ public static class RefText
         public double MinH = 0.7;            // 자리가 없으면 이 높이까지 줄여 봄
         public bool AllowVertical = true;    // 세로 글자 허용
         public bool AllowInside = true;      // 바깥에 자리가 없으면 자기 부품 위 (패드는 피함)
+        public double FloorH = 0.6;          // 그래도 자리가 없으면 이 높이까지 (마지막 단계)
         public double PadClear = 0.2, LabelGap = 0.25, EdgeClear = 0.3;
     }
     public class Result
     {
-        public int Outside, Inside, Vertical, Shrunk;
+        public int Outside, Inside, Vertical, Shrunk, OverOther, Far, MovedIn;
         public List<string> Failed = new();
         public override string ToString() =>
-            $"바깥 {Outside}개, 부품 위 {Inside}개 (세로 {Vertical}, 작게 {Shrunk})" + (Failed.Count > 0 ? $", 자리 없음 {Failed.Count}개: " + string.Join(", ", Failed.Take(15)) : "");
+            $"바깥 {Outside}개, 부품 위 {Inside}개 (세로 {Vertical}, 작게 {Shrunk}"
+            + (OverOther > 0 ? $", 이웃 부품 외곽 위 {OverOther}" : "") + (Far > 0 ? $", 멀리 {Far}" : "") + ")"
+            + (MovedIn > 0 ? $", 보드 밖 → 안 {MovedIn}개" : "") + (Failed.Count > 0 ? $", 자리 없음 {Failed.Count}개: " + string.Join(", ", Failed.Take(15)) : "");
     }
 
     // ---- 간단한 격자 색인 ----
@@ -175,11 +178,11 @@ public static class RefText
             if (Ov(r, cy)) k += 8;
             return k;
         }
-        // 후보: 부품 외곽 둘레 (위·오른쪽·아래·왼쪽 × 정렬 × 간격), 세로, 부품 위 가운데
-        IEnumerable<(double x, double y, int rot, double cost)> Cands(Component c, double h)
+        // 후보: 부품 외곽 둘레 (위·오른쪽·아래·왼쪽 × 정렬 × 간격), 세로
+        IEnumerable<(double x, double y, int rot, double cost)> Outside(Component c, double h)
         {
             var cy = Board.Courtyard(c); double w = Width(c.Ref, h), mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
-            var gaps = new[] { 0.15, 0.5, 1.0, 1.6 };
+            var gaps = new[] { 0.15, 0.5, 1.0, 1.6, 2.3, 3.0 };
             foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
             {
                 double bw = rot == 0 ? w : h, bh = rot == 0 ? h : w, rc = rot == 0 ? 0 : 1.2;
@@ -193,33 +196,107 @@ public static class RefText
                     foreach (var (x, ac) in xs) yield return (x, cy.Y2 + g + bh / 2, rot, gc + ac + 0.4);      // 아래
                     foreach (var (y, ac) in ys) yield return (cy.X1 - g - bw / 2, y, rot, gc + ac + 0.5);      // 왼쪽
                 }
-                if (o.AllowInside) yield return (mx, my, rot, rc);
             }
         }
+        // 부품 위 (가운데부터, 패드 사이 빈 곳)
+        IEnumerable<(double x, double y, int rot, double cost)> Inside(Component c, double h)
+        {
+            var cy = Board.Courtyard(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
+            foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
+            {
+                double rc = rot == 0 ? 0 : 1.2;
+                for (double dy = 0; dy <= (cy.Y2 - cy.Y1) / 2 + 1e-9; dy += 0.25)
+                    for (double dx = 0; dx <= (cy.X2 - cy.X1) / 2 + 1e-9; dx += 0.25)
+                        foreach (var (sx, sy) in new[] { (1, 1), (-1, 1), (1, -1), (-1, -1) })
+                        {
+                            if ((dx == 0 && sx < 0) || (dy == 0 && sy < 0)) continue;
+                            yield return (mx + sx * dx, my + sy * dy, rot, rc + (dx + dy) * 0.5);
+                        }
+            }
+        }
+        // 마지막 수단: 부품 둘레를 넓게 (보드 안, 다른 글자와 안 겹치게)
+        IEnumerable<(double x, double y, int rot, double cost)> Far(Component c, double h)
+        {
+            var cy = Board.Courtyard(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
+            double R = Math.Max(b.Width, b.Height);
+            for (double d = 0; d <= R; d += 0.5)
+                foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
+                    for (double t = -d; t <= d + 1e-9; t += 0.5)
+                        foreach (var (x, y) in new[] { (mx + t, cy.Y1 - d), (cy.X2 + d, my + t), (mx + t, cy.Y2 + d), (cy.X1 - d, my + t) })
+                            yield return (x, y, rot, d + (rot == 0 ? 0 : 0.6) + Math.Abs(t) * 0.3);
+        }
+        // relax 0 = 단단히, 1 = 다른 부품 외곽 위 허용, 2 = 패드·비아 위도 허용 (글자끼리·보드 밖·컷아웃은 끝까지 피함)
+        bool FreeR(int ci, RectD r, int relax)
+        {
+            if (relax == 0) return Free(ci, r);
+            if (r.X1 < E || r.Y1 < E || r.X2 > b.Width - E || r.Y2 > b.Height - E) return false;
+            if (Cutout.RectHits(b.Cutouts, r, E) || SlotHole.RectHits(b.Slots, r, E)) return false;
+            foreach (var (_, (owner, kind)) in hard.Query(r))
+                if (kind == 2 || (kind == 1 && relax < 2)) return false;
+            return true;
+        }
+        double CostR(int ci, RectD r, RectD cy, int relax)
+        {
+            double k = Cost(ci, r, cy);
+            if (relax >= 1) foreach (var (_, (owner, kind)) in hard.Query(r)) { if (kind == 0 && owner != ci) k += 6; else if (kind == 1) k += 20; }
+            return k;
+        }
+        List<double> Heights(double lo)
+        {
+            var hs = new List<double> { o.H };
+            for (double hh = o.H - 0.1; hh > lo + 1e-9; hh -= 0.1) hs.Add(Math.Round(hh, 3));
+            if (lo < o.H) hs.Add(lo);
+            return hs;
+        }
+        double floorH = Math.Min(o.MinH, o.FloorH);
+        // 단계: 바깥(단단히) → 바깥(남의 부품 외곽 위) → 자기 부품 위 → 더 작게 바깥 → 넓게 찾기
+        var stages = new List<(Func<Component, double, IEnumerable<(double x, double y, int rot, double cost)>> gen, int relax, double lo, int kind)>
+        {
+            (Outside, 0, o.MinH, 0), (Outside, 1, o.MinH, 1),
+        };
+        if (o.AllowInside) stages.Add((Inside, 0, o.MinH, 2));
+        if (floorH < o.MinH - 1e-9) { stages.Add((Outside, 0, floorH, 0)); stages.Add((Outside, 1, floorH, 1)); }
+        stages.Add((Far, 1, floorH, 3)); stages.Add((Far, 2, floorH, 3));
+
         // 놓을 곳이 적은 부품부터
-        int Options(int ci) { var c = b.Components[ci]; return Cands(c, o.H).Count(k => Free(ci, RectOf(k.x, k.y, Width(c.Ref, o.H), o.H, k.rot))); }
+        int Options(int ci) { var c = b.Components[ci]; return Outside(c, o.H).Count(k => Free(ci, RectOf(k.x, k.y, Width(c.Ref, o.H), o.H, k.rot))); }
         foreach (int ci in todo.OrderBy(Options).ToList())
         {
             var c = b.Components[ci]; var cy = Board.Courtyard(c);
-            (double x, double y, int rot, double h, double cost)? best = null;
-            var hs = new List<double> { o.H };
-            for (double hh = o.H - 0.1; hh > o.MinH + 1e-9; hh -= 0.1) hs.Add(Math.Round(hh, 3));
-            if (o.MinH < o.H) hs.Add(o.MinH);
-            foreach (double h in hs)
+            var before = Rect(c);
+            bool wasOut = before.X1 < 0 || before.Y1 < 0 || before.X2 > b.Width || before.Y2 > b.Height;
+            (double x, double y, int rot, double h, double cost, int kind)? best = null;
+            foreach (var (gen, relax, lo, kind) in stages)
             {
-                if (best != null) break;
-                double w = Width(c.Ref, h), hc = (o.H - h) * 30;
-                foreach (var (x, y, rot, cost0) in Cands(c, h))
+                foreach (double h in Heights(lo))
                 {
-                    var r = RectOf(x, y, w, h, rot);
-                    if (best != null && cost0 + hc >= best.Value.cost) continue;
-                    if (!Free(ci, r)) continue;
-                    double cost = cost0 + hc + Cost(ci, r, cy);
-                    if (best == null || cost < best.Value.cost) best = (x, y, rot, h, cost);
+                    if (best != null) break;
+                    double w = Width(c.Ref, h), hc = (o.H - h) * 30;
+                    int seen = 0;
+                    foreach (var (x, y, rot, cost0) in gen(c, h))
+                    {
+                        if (kind == 3 && best != null && (cost0 - 0.6) / 1.3 > best.Value.cost) break;   // 더 먼 고리는 볼 필요 없음
+                        if (kind == 3 && ++seen > 60000) break;
+                        var r = RectOf(x, y, w, h, rot);
+                        if (best != null && cost0 + hc >= best.Value.cost) continue;
+                        if (!FreeR(ci, r, relax)) continue;
+                        if (kind != 2 && Ov(r, cy)) continue;   // 바깥 단계에서는 자기 부품 위 안 됨
+                        double cost = cost0 + hc + CostR(ci, r, cy, relax);
+                        if (best == null || cost < best.Value.cost) best = (x, y, rot, h, cost, kind);
+                    }
                 }
+                if (best != null) break;
             }
             if (best is not { } bb)
             {
+                // 그래도 없으면 보드 안으로만 끌어들임
+                if (wasOut)
+                {
+                    var (x, y, w, h, rot) = Box(c); var r = RectOf(x, y, w, h, rot);
+                    double nx = x + Math.Max(0, E - r.X1) - Math.Max(0, r.X2 - (b.Width - E));
+                    double ny = y + Math.Max(0, E - r.Y1) - Math.Max(0, r.Y2 - (b.Height - E));
+                    SetWorld(c, nx, ny, rot, h); res.MovedIn++;
+                }
                 res.Failed.Add(c.Ref);
                 hard.Add(Inf(Rect(c), o.LabelGap), (ci, 2));   // 그대로 두고 다른 글자가 피하게
                 continue;
@@ -228,9 +305,71 @@ public static class RefText
             var fr = Rect(c);
             hard.Add(Inf(fr, o.LabelGap), (ci, 2));
             if (Ov(fr, cy)) res.Inside++; else res.Outside++;
+            if (bb.kind == 1) res.OverOther++;
+            if (bb.kind == 3) res.Far++;
+            if (wasOut) res.MovedIn++;
             if (bb.rot == 90) res.Vertical++;
             if (bb.h < o.H - 1e-9) res.Shrunk++;
         }
         return res;
+    }
+
+    /// <summary>번호 글자 문제 종류</summary>
+    [Flags] public enum Issue { None = 0, OffBoard = 1, OverLabel = 2, OverPad = 4, InBody = 8 }
+
+    /// <summary>
+    /// 마무리 검사: 부품 번호 글자가 보드 밖(가장자리·컷아웃·슬롯홀 포함), 다른 번호/실크 글자와 겹침, 패드·비아 위, 자기 부품 몸체 안인지.
+    /// 문제 있는 부품 번호 → 문제 종류
+    /// </summary>
+    public static Dictionary<int, Issue> Check(Board b)
+    {
+        var res = new Dictionary<int, Issue>();
+        var rects = new List<(int ci, RectD r)>();
+        for (int i = 0; i < b.Components.Count; i++) if (b.Components[i].Ref != "") rects.Add((i, Rect(b.Components[i])));
+        var pads = b.AllPads();
+        void Add(int ci, Issue f) => res[ci] = (res.TryGetValue(ci, out var v) ? v : Issue.None) | f;
+        foreach (var (ci, r) in rects)
+        {
+            if (r.X1 < 0 || r.Y1 < 0 || r.X2 > b.Width || r.Y2 > b.Height || Cutout.RectHits(b.Cutouts, r, 0) || SlotHole.RectHits(b.Slots, r, 0)) Add(ci, Issue.OffBoard);
+            foreach (var p in pads)
+            {
+                double hw = Math.Max(p.W, p.Drill) / 2, hh = Math.Max(p.H, p.Drill) / 2;
+                if (Ov(r, new RectD(p.X - hw, p.Y - hh, p.X + hw, p.Y + hh))) { Add(ci, Issue.OverPad); break; }
+            }
+            foreach (var v in b.Vias) if (Ov(r, new RectD(v.X - v.D / 2, v.Y - v.D / 2, v.X + v.D / 2, v.Y + v.D / 2))) { Add(ci, Issue.OverPad); break; }
+            foreach (var st in b.Texts) if (st.Bottom == b.Components[ci].Bottom && Ov(r, Rect(st))) { Add(ci, Issue.OverLabel); break; }
+            if (Ov(r, Board.Courtyard(b.Components[ci]))) Add(ci, Issue.InBody);
+        }
+        for (int a = 0; a < rects.Count; a++)
+            for (int k = a + 1; k < rects.Count; k++)
+                if (b.Components[rects[a].ci].Bottom == b.Components[rects[k].ci].Bottom && Ov(rects[a].r, rects[k].r)) { Add(rects[a].ci, Issue.OverLabel); Add(rects[k].ci, Issue.OverLabel); }
+        return res;
+    }
+    public static string Describe(Board b, Dictionary<int, Issue> m)
+    {
+        int Cnt(Issue f) => m.Values.Count(v => (v & f) != 0);
+        var parts = new List<string>();
+        if (Cnt(Issue.OffBoard) > 0) parts.Add($"보드 밖 {Cnt(Issue.OffBoard)}");
+        if (Cnt(Issue.OverLabel) > 0) parts.Add($"글자 겹침 {Cnt(Issue.OverLabel)}");
+        if (Cnt(Issue.OverPad) > 0) parts.Add($"패드·비아 위 {Cnt(Issue.OverPad)}");
+        if (Cnt(Issue.InBody) > 0) parts.Add($"부품 몸체 안 {Cnt(Issue.InBody)}");
+        return parts.Count == 0 ? "문제 없음" : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// 아트웍 마무리: 부품 번호 글자 정리.
+    ///  all = true → 전체를 다시 배치 (자동배선 끝), false → 문제 있는 글자만 (Gerber 출력 전).
+    ///  돌려줌: 정리 결과(없으면 null), 정리 뒤 남은 문제
+    /// </summary>
+    public static (Result? placed, Dictionary<int, Issue> left) Finish(Board b, bool all, Options? o = null)
+    {
+        Result? r = null;
+        if (all) r = AutoPlace(b, null, o);
+        else
+        {
+            var bad = Check(b).Keys.ToList();
+            if (bad.Count > 0) r = AutoPlace(b, bad, o);
+        }
+        return (r, Check(b));
     }
 }
