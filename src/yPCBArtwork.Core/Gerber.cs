@@ -176,6 +176,8 @@ public static class Gerber
         foreach (var q in board.Pours)
             foreach (var r in q.Rects)
                 cu[q.Layer].Region((r[0] - 0.5) * q.G, (r[1] - 0.5) * q.G, (r[2] + 0.5) * q.G, (r[3] + 0.5) * q.G);
+        foreach (var q in board.Pours)   // 써멀 릴리프 스포크
+            foreach (var s in q.Spokes ?? new()) cu[q.Layer].Line(s[0], s[1], s[2], s[3], s[4]);
         foreach (var p in pads)
             foreach (int L in p.Smd ? new[] { p.Side } : new[] { 0, 1 })
             {

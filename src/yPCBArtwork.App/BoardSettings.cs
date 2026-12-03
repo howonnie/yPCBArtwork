@@ -47,6 +47,12 @@ public class BoardSettings
 
     [Category("2b. 동박 채우기"), DisplayName("평면 전용 (트랙 배선 안 함)"), Description("예: 채우기 넷은 트랙 없이 동박으로만 연결 (다른 넷에 공간을 더 줌). 아니오: 트랙으로도 배선한 뒤 남는 공간을 동박으로 채움")]
     public bool PourExclude { get => R.PourExclude; set => R.PourExclude = value; }
+    [Category("2b. 동박 채우기"), DisplayName("써멀 릴리프"), Description("예(기본): 채우기 넷의 SMD 패드·스루홀 핀도 다른 넷 패드처럼 둘레를 비우고 상하좌우 십자 스포크 4개로만 연결 (납땜이 쉬움). 다른 넷 동박·외곽에 걸리는 스포크는 뺌. 비아는 통째로 덮음. 아니오: 패드를 동박으로 통째로 덮음")]
+    public bool ThermalRelief { get => R.ThermalRelief; set => R.ThermalRelief = value; }
+    [Category("2b. 동박 채우기"), DisplayName("써멀 간격 (mm)"), Description("써멀 패드 둘레를 비우는 간격. 0 = 동박 여유와 같게 (클리어런스보다 작으면 클리어런스 사용)")]
+    public double ThermalGap { get => R.ThermalGap; set => R.ThermalGap = Math.Max(0, value); }
+    [Category("2b. 동박 채우기"), DisplayName("써멀 스포크 폭 (mm)"), Description("십자 연결선 폭. 패드 짧은 변보다 넓으면 패드 크기로 줄임")]
+    public double ThermalSpoke { get => R.ThermalSpoke; set => R.ThermalSpoke = Math.Max(0.1, value); }
     [Category("2b. 동박 채우기"), DisplayName("SMD 패드 비아 fanout"), Description("동박이 없는 면의 SMD 패드에 짧은 트랙 + 비아를 만들어 평면에 연결")]
     public bool PourFanout { get => R.PourFanout; set => R.PourFanout = value; }
 

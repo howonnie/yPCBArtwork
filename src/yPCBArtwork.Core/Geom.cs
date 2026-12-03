@@ -117,6 +117,8 @@ public static class Connectivity
                 {
                     var p = o.P!;
                     if (!p.OnLayer(q.Layer)) return false;
+                    foreach (var s in q.Spokes ?? new())   // 써멀 스포크가 패드에서 나옴
+                        if (Geom.PadSegDist(p, s[0], s[1], s[0], s[1]) <= s[4] / 2) return true;
                     for (int a = -1; a <= 1; a++)
                         for (int c = -1; c <= 1; c++)
                         {

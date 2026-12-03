@@ -329,6 +329,16 @@ public partial class BoardView : Control
             var sm = gr.SmoothingMode;
             gr.SmoothingMode = SmoothingMode.None;      // 직사각형 경계 이음새 방지
             gr.FillRectangles(br, rects);
+            if (q.Spokes is { Count: > 0 })   // 써멀 스포크: 패드 가장자리 → 셀 경계 (평평한 끝, 겹침 없음)
+            {
+                foreach (var s in q.Spokes)
+                {
+                    float hw = (float)(s[4] / 2 * scale);
+                    float x1 = SX(Math.Min(s[0], s[2])), x2 = SX(Math.Max(s[0], s[2])), y1 = SY(Math.Min(s[1], s[3])), y2 = SY(Math.Max(s[1], s[3]));
+                    if (Math.Abs(s[1] - s[3]) < 1e-9) { y1 -= hw; y2 += hw; } else { x1 -= hw; x2 += hw; }
+                    gr.FillRectangle(br, Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(1f, Math.Abs(x2 - x1)), Math.Max(1f, Math.Abs(y2 - y1)));
+                }
+            }
             gr.SmoothingMode = sm;
         }
     }

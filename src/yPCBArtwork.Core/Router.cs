@@ -360,6 +360,8 @@ public class Router
             };
             MarkPad(M, q.Net, pw, new[] { q.Layer });
         }
+        foreach (var s in q.Spokes ?? new())   // 써멀 스포크
+            MarkSeg(M, new Track { Net = q.Net, Layer = q.Layer, X1 = s[0], Y1 = s[1], X2 = s[2], Y2 = s[3], W = s[4] });
     }
 
     void BuildStatic()
