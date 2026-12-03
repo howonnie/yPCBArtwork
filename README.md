@@ -3,7 +3,7 @@
 OrCAD Capture에서 export한 **EDIF 2.0.0 netlist(.edf)** 를 읽어 PCB 아트웍을 하는 Windows 프로그램입니다. 중심 기능은 **자동배선**입니다.
 브라우저(JavaScript) 버전과 같은 알고리즘을 C#으로 옮겼습니다. 외부 NuGet 패키지는 쓰지 않습니다.
 
-**현재 버전: v0.14.1 (2026-12-02)** — 변경 내역은 [CHANGELOG.md](CHANGELOG.md). 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에서 관리하며 제목 표시줄·툴바에 보입니다.
+**현재 버전: v0.16.0 (2026-12-03)** — 변경 내역은 [CHANGELOG.md](CHANGELOG.md). 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에서 관리하며 제목 표시줄·툴바에 보입니다.
 
 ## 실행
 

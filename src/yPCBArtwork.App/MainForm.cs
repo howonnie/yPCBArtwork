@@ -27,6 +27,7 @@ public partial class MainForm : Form
     ToolStripMenuItem btnAutoSize = null!, btnPour = null!;
     ToolStripLabel lblActive = null!;
     ToolStripMenuItem menuPin1 = null!;
+    ToolStripMenuItem menuAutoRefsRoute = null!;
     readonly List<ToolStripMenuItem> menuSteps = new();
     readonly Stack<string> undo = new();
     Router? router;
@@ -150,6 +151,9 @@ public partial class MainForm : Form
         // ── 실크 ──
         var mSilk = Menu("실크", "부품 번호 글자·실크 글자");
         Item(mSilk, "부품 번호 글자 자동 정리…", (_, _) => AutoRefs(), "부품 번호(R1, U3 …) 글자를 다른 부품·패드·비아·다른 글자에 가리지 않는 자리로. 전체 또는 선택한 부품만");
+        Item(mSilk, "부품 번호 글자 검사 · 문제만 고치기", (_, _) => FinishRefs(false, "검사"), "보드 밖·글자 겹침·패드 위·부품 몸체 안에 있는 번호 글자만 다시 놓습니다 (Gerber 출력 때도 저절로 함)");
+        menuAutoRefsRoute = Item(mSilk, "자동배선 끝나면 번호 글자 자동 정리", (_, _) => SetAutoRefsAfterRoute(!autoRefsAfterRoute), "켜면 자동배선이 끝날 때마다 모든 부품 번호 글자를 보드 안, 부품 바깥, 서로 안 겹치게 다시 놓습니다 (Ctrl+Z 로 글자 정리만 되돌리기)");
+        SetAutoRefsAfterRoute(LibSettings.Load().AutoRefsAfterRoute, false);
         Item(mSilk, "고른 부품 번호 글자 가로 / 세로", (_, _) => { if (!view.ToggleRefRotSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, "글자를 끌어 옮기려면 부품을 고른 뒤 글자를 누르고 끌기", "N");
         Item(mSilk, "고른 부품 번호 글자 기본 위치로", (_, _) => { if (!view.ResetRefSelected()) stInfo.Text = "먼저 부품을 고르세요"; }, "부품 왼쪽 위 바깥");
         MSep(mSilk);
@@ -603,6 +607,7 @@ public partial class MainForm : Form
     void ExportGerber()
     {
         if (board == null) return;
+        FinishRefs(false, "Gerber 출력 전");   // 보드 밖·겹친 번호 글자는 출력 전에 고침
         using var d = new SaveFileDialog { Filter = "ZIP (*.zip)|*.zip", FileName = board.Name + "_gerber.zip" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         var files = Gerber.ExportAll(board);
@@ -1184,6 +1189,7 @@ public partial class MainForm : Form
         {
             Log($"소요 {routeWatch.Elapsed.TotalSeconds:F2}s");
             StopRoute();
+            if (autoRefsAfterRoute) FinishRefs(true, "자동배선 끝");   // 마무리: 부품 번호 글자 정리
         }
     }
     void StopRoute()

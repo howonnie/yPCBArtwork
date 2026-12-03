@@ -42,6 +42,30 @@ public partial class MainForm
         RunAutoRefs(rSel.Checked ? sel : null);
     }
 
+    static bool autoRefsAfterRoute = true;
+    void SetAutoRefsAfterRoute(bool on, bool save = true)
+    {
+        autoRefsAfterRoute = on; menuAutoRefsRoute.Checked = on;
+        if (save) { try { var s = LibSettings.Load(); s.AutoRefsAfterRoute = on; s.Save(); } catch { } stInfo.Text = on ? "자동배선이 끝나면 번호 글자를 자동 정리합니다" : "자동배선 뒤 번호 글자 자동 정리 끔"; }
+    }
+
+    /// <summary>
+    /// 아트웍 마무리 글자 정리. all = 전체 다시 놓기 (자동배선 끝), false = 문제 있는 글자만 (검사·Gerber 출력 전).
+    /// 보드 밖 글자는 안으로, 부품 몸체 밖에 가로 우선, 서로·패드·비아와 안 겹치게. 자리가 없으면 세로·작게
+    /// </summary>
+    void FinishRefs(bool all, string why)
+    {
+        if (board == null || board.Components.Count == 0) return;
+        if (!all && RefText.Check(board).Count == 0) { if (why == "검사") stInfo.Text = "부품 번호 글자 검사: 문제 없음"; return; }
+        Snapshot();
+        var (r, left) = RefText.Finish(board, all, new RefText.Options { H = refH, MinH = Math.Min(refMinH, refH), AllowVertical = refVert, AllowInside = refInside });
+        string msg = $"부품 번호 글자 정리 ({why}" + (all ? ", 전체" : r != null ? $", 문제 글자 {r.Outside + r.Inside + r.Failed.Count}개" : "") + "): "
+            + (r != null ? r + " · " : "") + "남은 문제: " + RefText.Describe(board, left);
+        Log(msg);
+        stInfo.Text = msg + "  Ctrl+Z 되돌리기";
+        RefreshAll(); view.Invalidate();
+    }
+
     void AutoRefsFor(List<int> comps) { if (board != null && comps.Count > 0) RunAutoRefs(comps); }
 
     void RunAutoRefs(List<int>? comps)
