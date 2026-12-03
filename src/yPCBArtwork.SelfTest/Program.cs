@@ -791,6 +791,37 @@ foreach (int seed in quick ? new[] { 7 } : new[] { 7, 11 })
     Check(bad == 0 && rres.Failed.Count == 0 && saved && follows && vert, $"레퍼런스 자동 정리: {rres}, 겹침 {bad}, 저장 {saved}, 부품 따라 이동 {follows}, 세로 글자 {vert}");
 }
 
+Console.WriteLine("\n[5ab] 아트웍 마무리: 부품 번호 글자 정리 (보드 밖 → 안, 부품 바깥, 겹침 없음)");
+{
+    var fb = Board.Create(Edif.Parse(Samples.BlinkerEdf()));
+    Placer.Place(fb, true); Router.RouteAll(fb, null, 1);
+    // 글자를 일부러 보드 밖·한 곳에 몰아 겹치게
+    for (int i = 0; i < fb.Components.Count; i++) RefText.SetWorld(fb.Components[i], i % 2 == 0 ? -4 : fb.Width + 3, -2 + 0.3 * i, 0);
+    var before = RefText.Check(fb);
+    var (r1, left1) = RefText.Finish(fb, true);
+    int Cnt(Dictionary<int, RefText.Issue> m, RefText.Issue f) => m.Values.Count(v => (v & f) != 0);
+    bool ok1 = Cnt(before, RefText.Issue.OffBoard) == fb.Components.Count && Cnt(left1, RefText.Issue.OffBoard) == 0 && Cnt(left1, RefText.Issue.OverLabel) == 0
+        && Cnt(left1, RefText.Issue.InBody) == 0 && r1!.MovedIn == fb.Components.Count;
+    Check(ok1, $"[5ab] 블링커: 전 {RefText.Describe(fb, before)} → {r1} → {RefText.Describe(fb, left1)}");
+    // 문제 글자만: 하나만 밖으로 → 그것만 옮기고 나머지는 그대로
+    var keep = fb.Components.Select(c => (c.RefDx, c.RefDy)).ToList();
+    RefText.SetWorld(fb.Components[1], -3, -3, 0);
+    var (r2, left2) = RefText.Finish(fb, false);
+    bool same = Enumerable.Range(0, fb.Components.Count).Where(i => i != 1).All(i => fb.Components[i].RefDx == keep[i].RefDx && fb.Components[i].RefDy == keep[i].RefDy);
+    Check(r2 != null && r2.MovedIn == 1 && left2.Count == 0 && same, $"[5ab] 문제 글자만 고치기: {r2}, 나머지 그대로 {same}");
+    // 빽빽한 실제 보드 (YPC8): 보드 밖·글자 겹침 0, 줄이거나 세우기 허용
+    string? yp = new[] { "examples/YPC8-gerber-placement.ypcb", "../../../../../examples/YPC8-gerber-placement.ypcb" }.FirstOrDefault(File.Exists);
+    if (yp != null)
+    {
+        var yb = Board.Deserialize(File.ReadAllText(yp));
+        var sw5 = System.Diagnostics.Stopwatch.StartNew();
+        var yb0 = RefText.Check(yb);
+        var (r3, left3) = RefText.Finish(yb, true);
+        Check(Cnt(left3, RefText.Issue.OffBoard) == 0 && Cnt(left3, RefText.Issue.OverLabel) == 0,
+            $"[5ab] YPC8 ({yb.Components.Count}개): 전 {RefText.Describe(yb, yb0)} → {r3} → {RefText.Describe(yb, left3)} ({sw5.ElapsedMilliseconds}ms)");
+    }
+}
+
 Console.WriteLine("\n[5u] 부품 TOP ↔ BOTTOM 뒤집기");
 {
     var fb = Board.Create(nl); Placer.Place(fb, true);

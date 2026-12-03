@@ -332,6 +332,8 @@ public class LibSettings
     public bool Pin1Snap = true;
     /// <summary>부품 이동 한 칸 (mm): 1.27 / 0.635 / 0.3175 / 0.254</summary>
     public double MoveStep = 1.27;
+    /// <summary>자동배선이 끝나면 부품 번호 글자를 자동으로 정리 (보드 밖 → 안, 부품 바깥, 겹침 없이)</summary>
+    public bool AutoRefsAfterRoute = true;
 
     public static string SettingsPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "yPCBArtwork", "libraries.json");
