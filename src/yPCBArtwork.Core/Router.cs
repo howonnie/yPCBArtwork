@@ -367,13 +367,14 @@ public class Router
     void BuildStatic()
     {
         // 보드 외곽 여유 (+ 컷아웃 둘레)
-        bool cut = b.Cutouts is { Count: > 0 }, npth = b.Slots is { } sl0 && sl0.Any(s => !s.Plated);
+        var cuts = b.CopperCutouts();   // 컷아웃 + 금지 영역 + 둥근 모서리
+        bool cut = cuts.Count > 0, npth = b.Slots is { } sl0 && sl0.Any(s => !s.Plated);
         for (int j = 0; j < rows; j++)
             for (int i = 0; i < cols; i++)
             {
                 double x = xs[i], y = ys[j];
                 double e = Math.Min(Math.Min(x, y), Math.Min(b.Width - x, b.Height - y));
-                if (cut) e = Cutout.MinDist(b.Cutouts, x, y, e);   // 컷아웃 둘레도 외곽처럼
+                if (cut) e = Cutout.MinDist(cuts, x, y, e);   // 컷아웃 둘레도 외곽처럼
                 if (npth) e = SlotHole.MinNpthDist(b.Slots, x, y, e);   // 비도금 슬롯홀도
                 for (int k = 0; k < NCLS; k++) if (e < edgeR[k]) { fixMap[k][0][j * cols + i] = -1; fixMap[k][1][j * cols + i] = -1; }
             }

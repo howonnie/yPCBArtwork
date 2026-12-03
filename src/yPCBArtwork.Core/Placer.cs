@@ -496,7 +496,7 @@ public static class Placer
         {
             var a = Board.Courtyard(comps[ci]);
             if (a.X1 < edge || a.Y1 < edge || a.X2 > board.Width - edge || a.Y2 > board.Height - edge) return true;
-            if (Cutout.RectHits(board.Cutouts, a, edge)) return true;   // 컷아웃 둘레도 보드 외곽처럼
+            if (Cutout.RectHits(board.CopperCutouts(), a, edge)) return true;   // 컷아웃 둘레도 보드 외곽처럼
             if (SlotHole.RectHits(board.Slots, a, edge)) return true;   // 슬롯홀도
             for (int j = 0; j < nc; j++)
             {

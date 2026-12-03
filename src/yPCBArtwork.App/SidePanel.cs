@@ -96,9 +96,10 @@ public partial class MainForm
         Btn(rp, "묶음 영역 지우기", ClearRegions, "전원 묶음 영역만 지움 (부품은 그대로)");
         Btn(rp, "격자에 맞추기…", AlignToGrid, "이미 놓인 부품을 1.27 / 0.635 / 0.3175 / 0.254mm 격자에 맞춤");
         Btn(rp, "고정홀 넣기…", AddMountingHoles, "보드 네 귀퉁이 나사 구멍");
-        Btn(rp, "컷아웃 사각형  U", () => StartCutout(CutTool.Rect), "보드 안쪽 사각형 컷아웃 그리기 (끌기)");
-        Btn(rp, "컷아웃 원", () => StartCutout(CutTool.Circle), "보드 안쪽 원 컷아웃 그리기 (중심에서 끌기)");
-        Btn(rp, "컷아웃 다각형", () => StartCutout(CutTool.Polygon), "꼭짓점 클릭, 첫 점·더블클릭·Enter 로 닫기");
+        Btn(rp, "컷아웃 사각형  U", () => StartHoleCutout(CutTool.Rect), "보드 안쪽 사각형 컷아웃 그리기 (끌기)");
+        Btn(rp, "컷아웃 원", () => StartHoleCutout(CutTool.Circle), "보드 안쪽 원 컷아웃 그리기 (중심에서 끌기)");
+        Btn(rp, "컷아웃 다각형", () => StartHoleCutout(CutTool.Polygon), "꼭짓점 클릭, 첫 점·더블클릭·Enter 로 닫기");
+        Btn(rp, "동박 금지 영역", () => StartKeepout(CutTool.Rect), "트랙·비아·동박이 못 들어가는 자리 (구멍 아님, 부품은 놓을 수 있음). 사각형 끌기, U 로 원·다각형");
         Btn(rp, "슬롯홀  O", ToggleSlotTool, "길쭉한 구멍(슬롯)·둥근 구멍 그리기. 한쪽 끝에서 다른 쪽 끝까지 끌기");
         Btn(rp, "거버에서 배치…", ImportGerberPlacement, "예전 보드 거버를 읽어 같은 자리에 배치");
         var rps = Row();
@@ -129,12 +130,15 @@ public partial class MainForm
         Btn(rr, "전체 다듬기  ⇧F11", TidyAllCommand, "보드의 모든 배선 다듬기");
         Btn(rr, "배선 삭제…", Unroute);
         Btn(rr, "동박 채우기/제거", TogglePour);
+        Btn(rr, "티어드롭 넣기", AddTeardrops, "트랙이 패드·비아로 들어가는 끝을 물방울 모양으로 넓힘 (간격이 모자란 곳은 건너뜀)");
+        Btn(rr, "티어드롭 지우기", RemoveTeardrops);
 
         // ---- 검사 ----
         Head("검사 · 도구");
         var rt = Row();
         Btn(rt, "DRC 검사  F8", RunDrc, "간격·겹침·보드 밖 검사");
         Btn(rt, "거리 재기  M", ToggleMeasure, "두 점(핀·비아·트랙 끝)을 클릭해 거리 재기");
+        Btn(rt, "찾기  Ctrl+F", FindDialog, "부품 번호·값·넷 이름으로 찾아 그 자리로 이동");
 
         // ---- 파일 ----
         Head("파일");
@@ -143,6 +147,7 @@ public partial class MainForm
         Btn(rf, "다른 이름으로 저장…", SaveAs, "Ctrl+Shift+S");
         Btn(rf, "인쇄… (Ctrl+P)", ShowPrint);
         Btn(rf, "Gerber 출력…  F9", ExportGerber);
+        Btn(rf, "BOM · 좌표 출력…", ExportAssembly, "부품 목록(BOM)과 부품 좌표(CPL) CSV — 조립 업체용");
         Btn(rf, "회로도 다시 읽기…", ReloadNetlistDialog, "고친 회로도의 연결만 반영 (배치 유지)");
         Btn(rf, "회로도에 변경 저장…", SaveBackToSchematic, "핀 스왑·풋프린트 변경을 ySchCAD 회로도(.ysch)에 옮겨 새 파일로 저장");
 
@@ -309,8 +314,18 @@ public partial class MainForm
         }
         else if (view.SelectedCutout is Cutout cut)
         {
-            selTitle.Text = $"선택: 컷아웃 {view.SelCutout + 1} ({cut.Kind})";
+            selTitle.Text = $"선택: {(cut.Keepout ? "금지 영역" : "컷아웃")} {view.SelCutout + 1} ({cut.Kind})";
             Line(cut.ToString());
+            var ck = new CheckBox { Text = "동박 금지 영역 (구멍 아님)", Checked = cut.Keepout, AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
+            new ToolTip().SetToolTip(ck, "켜면 보드를 따내지 않고 트랙·비아·동박 채우기만 못 들어가게 합니다 (안테나 아래, 나사 머리 자리 등). 부품은 놓을 수 있고 Gerber 외곽에 나가지 않습니다");
+            ck.CheckedChanged += (_, _) =>
+            {
+                if (ck.Checked == cut.Keepout) return;
+                Snapshot(); cut.Keepout = ck.Checked;
+                stInfo.Text = cut.Keepout ? "금지 영역으로 바꿈 — 동박을 채웠다면 다시 채우세요" : "보드 안쪽 컷아웃(구멍)으로 바꿈";
+                RefreshAll(); view.Invalidate(); UpdateSidePanel();
+            };
+            selBox.Controls.Add(ck);
             TextBox[] fs; Func<bool> apply;
             if (cut.Shape == CutoutShape.Rect)
             {
@@ -367,7 +382,7 @@ public partial class MainForm
         }
         else if (view.CutoutTool != CutTool.None)
         {
-            selTitle.Text = "컷아웃 그리기: " + BoardView.CutToolText(view.CutoutTool);
+            selTitle.Text = (BoardView.NewKeepout ? "동박 금지 영역 그리기: " : "컷아웃 그리기: ") + BoardView.CutToolText(view.CutoutTool);
             Line(view.CutoutTool switch
             {
                 CutTool.Rect => "한 모서리에서 맞은편 모서리까지 끄세요.",

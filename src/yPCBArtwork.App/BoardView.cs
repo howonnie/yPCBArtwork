@@ -362,8 +362,12 @@ public partial class BoardView : Control
             for (double gx = 0; gx <= b.Width + 0.01; gx += gstep)
                 for (double gy = 0; gy <= b.Height + 0.01; gy += gstep) gr.FillRectangle(gb, SX(gx) - 0.5f, SY(gy) - 0.5f, 1, 1);
         // 보드
-        using (var bb = new SolidBrush(A(CBoard, 0.6f))) gr.FillRectangle(bb, SX(0), SY(0), (float)(b.Width * scale), (float)(b.Height * scale));
-        using (var ep = new Pen(CEdge, 1.5f)) gr.DrawRectangle(ep, SX(0), SY(0), (float)(b.Width * scale), (float)(b.Height * scale));
+        using (var op = new GraphicsPath())
+        {
+            op.AddPolygon(b.OutlinePts().Select(p => new PointF(SX(p.x), SY(p.y))).ToArray());   // 둥근 모서리 반영
+            using (var bb = new SolidBrush(A(CBoard, 0.6f))) gr.FillPath(bb, op);
+            using (var ep = new Pen(CEdge, 1.5f)) gr.DrawPath(ep, op);
+        }
         PaintCutoutHoles(gr);   // 보드 안쪽 컷아웃 = 구멍
 
         var pads = b.AllPads();

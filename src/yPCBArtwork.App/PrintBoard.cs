@@ -103,7 +103,7 @@ public static class PrintRender
             }, (x, y, d) => g.FillEllipse(sb, (float)(x - d / 2), (float)(y - d / 2), (float)d, (float)d), side);
         }
         if (o.Outline)
-            using (var ep = new Pen(C(CEdge), 0.15f)) g.DrawRectangle(ep, 0, 0, (float)b.Width, (float)b.Height);
+            using (var ep = new Pen(C(CEdge), 0.15f)) g.DrawPolygon(ep, b.OutlinePts().Select(p => new PointF((float)p.x, (float)p.y)).ToArray());   // 둥근 모서리 반영
         // 슬롯홀: 도금은 동박 링 (TOP/BOTTOM 동박을 찍을 때), 구멍은 흰색
         foreach (var s in b.Slots)
         {
@@ -130,6 +130,7 @@ public static class PrintRender
             using (var ep = new Pen(C(CEdge), 0.15f))
                 foreach (var k in b.Cutouts)
                 {
+                    if (k.Keepout) continue;   // 금지 영역은 구멍이 아님
                     var pts = k.Outline(k.Shape == CutoutShape.Circle ? 120 : 72).Select(p => new PointF((float)p.x, (float)p.y)).ToArray();
                     if (pts.Length < 3) continue;
                     g.FillPolygon(wb, pts);

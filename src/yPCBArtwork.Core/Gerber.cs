@@ -166,12 +166,13 @@ public static class Gerber
     {
         var name = System.Text.RegularExpressions.Regex.Replace(string.IsNullOrEmpty(board.Name) ? "board" : board.Name, "[^\\w-]+", "_");
         var files = new Dictionary<string, string>();
-        var pads = board.AllPads(); const double mask = 0.1;
+        var pads = board.AllPads(); double mask = board.Rules.MaskMargin, paste = board.Rules.PasteMargin;
         bool four = board.Rules.Layers == 4;
         // 레이어 인덱스: 0 TOP, 1 BOTTOM, 2 IN1, 3 IN2 (4층이면 물리 순서 L1 TOP, L2 IN1, L3 IN2, L4 BOTTOM)
         var cu = new[] { new Layer(board, "Top Copper", "Copper,L1,Top"), new Layer(board, "Bottom Copper", four ? "Copper,L4,Bot" : "Copper,L2,Bot"),
             new Layer(board, "Inner1 Copper (Plane)", "Copper,L2,Inr,Plane"), new Layer(board, "Inner2 Copper (Plane)", "Copper,L3,Inr,Plane") };
         var sm = new[] { new Layer(board, "Top Soldermask", "Soldermask,Top"), new Layer(board, "Bottom Soldermask", "Soldermask,Bot") };
+        var sp = new[] { new Layer(board, "Top Paste", "Paste,Top"), new Layer(board, "Bottom Paste", "Paste,Bot") };
         // 동박 채우기 영역
         foreach (var q in board.Pours)
             foreach (var r in q.Rects)
@@ -182,7 +183,8 @@ public static class Gerber
             foreach (int L in p.Smd ? new[] { p.Side } : new[] { 0, 1 })
             {
                 if (!IsNpth(p)) cu[L].Flash(p.X, p.Y, p.Shape, p.W, p.H);   // 비도금 구멍은 동박 없음
-                sm[L].Flash(p.X, p.Y, p.Shape, p.W + mask * 2, p.H + mask * 2);
+                sm[L].Flash(p.X, p.Y, p.Shape, Math.Max(0.01, p.W + mask * 2), Math.Max(0.01, p.H + mask * 2));
+                if (p.Smd && p.W + paste * 2 > 0.02 && p.H + paste * 2 > 0.02) sp[L].Flash(p.X, p.Y, p.Shape, p.W + paste * 2, p.H + paste * 2);   // 메탈 마스크: SMD 패드만
             }
         foreach (var t in board.Tracks) cu[t.Layer].Line(t.X1, t.Y1, t.X2, t.Y2, t.W);
         // 슬롯홀: 도금이면 양면 동박 링, 마스크는 열어 둠 (선 = 둥근 끝 캡슐)
@@ -200,11 +202,12 @@ public static class Gerber
         SilkOf(board, silkB, 1);
         var outl = new Layer(board, "Board Outline", "Profile,NP");
         double W = board.Width, H = board.Height;
-        outl.Line(0, 0, W, 0, 0.1); outl.Line(W, 0, W, H, 0.1); outl.Line(W, H, 0, H, 0.1); outl.Line(0, H, 0, 0, 0.1);
+        var bo = board.OutlinePts(24);   // 둥근 모서리면 원호를 잘게 나눈 선분
+        for (int i = 0; i < bo.Count; i++) { var p = bo[i]; var q = bo[(i + 1) % bo.Count]; outl.Line(p.x, p.y, q.x, q.y, 0.1); }
         // 보드 안쪽 컷아웃: 닫힌 윤곽을 같은 외곽 레이어에 (제조사가 안쪽 닫힌 윤곽을 따냄)
         foreach (var k in board.Cutouts ?? new())
         {
-            if (!k.Valid) continue;
+            if (!k.Valid || k.Keepout) continue;   // 금지 영역은 따내지 않음
             var ol = k.Outline(k.Shape == CutoutShape.Circle ? Math.Clamp((int)Math.Ceiling(k.R * 24), 36, 360) : 72);
             for (int i = 0; i < ol.Count; i++) { var p = ol[i]; var q = ol[(i + 1) % ol.Count]; outl.Line(p.x, p.y, q.x, q.y, 0.1); }
         }
@@ -214,6 +217,9 @@ public static class Gerber
         if (four) { files[name + ".G2L"] = cu[2].Text(); files[name + ".G3L"] = cu[3].Text(); }
         files[name + ".GTS"] = sm[0].Text();
         files[name + ".GBS"] = sm[1].Text();
+        bool topSmd = pads.Any(p => p.Smd && p.Side == 0), botSmd = pads.Any(p => p.Smd && p.Side == 1);
+        if (topSmd) files[name + ".GTP"] = sp[0].Text();
+        if (botSmd) files[name + ".GBP"] = sp[1].Text();
         files[name + ".GTO"] = silk.Text();
         if (board.Components.Any(c => c.Bottom) || board.Texts.Any(t => t.Bottom)) files[name + ".GBO"] = silkB.Text();
         files[name + ".GKO"] = outl.Text();
@@ -221,10 +227,10 @@ public static class Gerber
         files[name + ".DRL"] = Drill(board, pads.Where(p => !IsNpth(p)).ToList(), true, slots.Where(s => s.Plated));
         if (pads.Any(IsNpth) || slots.Any(s => !s.Plated)) files[name + "-NPTH.DRL"] = Drill(board, pads.Where(IsNpth).ToList(), false, slots.Where(s => !s.Plated));
         files[name + "_README.txt"] = "yPCBArtwork Gerber 출력\n" +
-            "GTL 상면 동박 / GBL 하면 동박 / GTS,GBS 솔더마스크 / GTO 상면 실크 / GBO 하면 실크(BOTTOM 부품이 있을 때) / GKO 외곽(보드 안쪽 컷아웃 윤곽 포함) / DRL Excellon 드릴(mm, PTH, 타원 패드는 G85 슬롯) / -NPTH.DRL 비도금 구멍 (슬롯홀은 G85 슬롯: 도금은 DRL, 비도금은 -NPTH.DRL)\n" +
+            "GTL 상면 동박 / GBL 하면 동박 / GTS,GBS 솔더마스크 / GTP,GBP 솔더 페이스트(메탈 마스크, SMD 패드가 있는 면만) / GTO 상면 실크 / GBO 하면 실크(BOTTOM 부품이 있을 때) / GKO 외곽(보드 안쪽 컷아웃 윤곽 포함) / DRL Excellon 드릴(mm, PTH, 타원 패드는 G85 슬롯) / -NPTH.DRL 비도금 구멍 (슬롯홀은 G85 슬롯: 도금은 DRL, 비도금은 -NPTH.DRL)\n" +
             (four ? "4층: 층 순서 GTL(L1) / G2L(L2 내층 평면) / G3L(L3 내층 평면) / GBL(L4). 내층은 positive 평면 (anti-pad 반영)\n" : "") +
-            $"보드 크기: {W.ToString(IC)} x {H.ToString(IC)} mm, 비아 텐팅\n" +
-            ((board.Cutouts?.Count ?? 0) > 0 ? $"보드 안쪽 컷아웃 {board.Cutouts!.Count}개: GKO 의 안쪽 닫힌 윤곽 = 따내는 자리 (라우팅)\n" : "");
+            $"보드 크기: {W.ToString(IC)} x {H.ToString(IC)} mm" + (board.Rules.CornerRadius >= 0.05 ? $", 모서리 R{board.Rules.CornerRadius.ToString(IC)}" : "") + ", 비아 텐팅\n" +
+            ((board.Cutouts?.Count(k => !k.Keepout) ?? 0) > 0 ? $"보드 안쪽 컷아웃 {board.Cutouts!.Count(k => !k.Keepout)}개: GKO 의 안쪽 닫힌 윤곽 = 따내는 자리 (라우팅)\n" : "");
         return files;
     }
 

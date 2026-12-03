@@ -135,13 +135,13 @@ public static class Drc
             }
         }
         // 보드 안쪽 컷아웃: 동박은 외곽 여유(EdgeClear)만큼, 부품 외곽은 겹치지 않게
-        var cuts = board.Cutouts ?? new();
+        var cuts = board.CopperCutouts();   // 컷아웃 + 금지 영역 + 둥근 모서리
         for (int k = 0; k < cuts.Count; k++)
         {
             var cu = cuts[k]; if (!cu.Valid) continue;
             var bb = cu.Bounds(); double m = R.EdgeClear + 1;
             bool Near(double x1, double y1, double x2, double y2) => !(x2 < bb.X1 - m || x1 > bb.X2 + m || y2 < bb.Y1 - m || y1 > bb.Y2 + m);
-            string nm = $"컷아웃 {k + 1}({cu.Kind})";
+            string nm = cu.Corner ? "둥근 모서리" : cu.Keepout ? $"금지 영역 {k + 1}({cu.Kind})" : $"컷아웃 {k + 1}({cu.Kind})";
             foreach (var t in T)
             {
                 if (!Near(Math.Min(t.X1, t.X2), Math.Min(t.Y1, t.Y2), Math.Max(t.X1, t.X2), Math.Max(t.Y1, t.Y2))) continue;
@@ -156,6 +156,7 @@ public static class Drc
             }
             foreach (var p in pads)
             {
+                if (cu.Keepout) break;   // 금지 영역 안 부품 패드는 허용 (모듈 안테나 자리 등)
                 if (!Near(p.X - p.W / 2, p.Y - p.H / 2, p.X + p.W / 2, p.Y + p.H / 2)) continue;
                 double d = cu.PadDist(p);
                 if (d < R.EdgeClear - 1e-3) Err("edge", $"패드 {p.Comp.Ref}.{p.Name} 가 {nm}에 너무 가까움 ({Math.Max(0, d):F3}mm)", p.X, p.Y);
@@ -168,12 +169,12 @@ public static class Drc
                         if (q.ContainsCell(i, j) && cu.Dist(i * G, j * G) < R.EdgeClear - 1e-3) hit = true;
                 if (hit) Err("edge", $"동박({board.NetName(q.Net)}, {PourSpec.LayerName(q.Layer)})이 {nm}에 걸침 — 동박을 다시 채우세요", (bb.X1 + bb.X2) / 2, (bb.Y1 + bb.Y2) / 2);
             }
-            for (int ci = 0; ci < cys.Length; ci++)
+            for (int ci = 0; ci < cys.Length && !cu.Keepout; ci++)
                 if (cu.RectDist(cys[ci]) <= 0) Err("placement", $"{board.Components[ci].Ref} 가 {nm}에 걸침", board.Components[ci].X, board.Components[ci].Y);
             for (int j = k + 1; j < cuts.Count; j++)
-                if (cuts[j].Valid && cu.RectDist(cuts[j].Bounds()) <= 0 && cu.Outline().Any(q => cuts[j].Contains(q.x, q.y)))
+                if (cuts[j].Valid && !cu.Corner && !cuts[j].Corner && cu.Keepout == cuts[j].Keepout && cu.RectDist(cuts[j].Bounds()) <= 0 && cu.Outline().Any(q => cuts[j].Contains(q.x, q.y)))
                     Err("cutout", $"{nm} 와 컷아웃 {j + 1} 이 겹침", (bb.X1 + bb.X2) / 2, (bb.Y1 + bb.Y2) / 2);
-            if (bb.X1 < 0 || bb.Y1 < 0 || bb.X2 > board.Width || bb.Y2 > board.Height)
+            if (!cu.Corner && (bb.X1 < 0 || bb.Y1 < 0 || bb.X2 > board.Width || bb.Y2 > board.Height))
                 Err("cutout", $"{nm} 가 보드 밖으로 나감 (안쪽 컷아웃은 보드 외곽 안에 있어야 함)", (bb.X1 + bb.X2) / 2, (bb.Y1 + bb.Y2) / 2);
         }
         // 슬롯홀: 비도금은 구멍 가장자리에서 외곽 여유, 도금은 링에서 클리어런스. 부품 외곽은 겹치지 않게

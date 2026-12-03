@@ -28,13 +28,13 @@ public static class TrackTidy
 
     public class Result
     {
-        public int TracksBefore, TracksAfter, ViasRemoved, StubsRemoved, Duplicates, AnglesFixed, CornersChamfered, ChainsChanged, NetsReverted, Nets;
+        public int TearsRemoved, TracksBefore, TracksAfter, ViasRemoved, StubsRemoved, Duplicates, AnglesFixed, CornersChamfered, ChainsChanged, NetsReverted, Nets;
         public double LengthBefore, LengthAfter;
         /// <summary>다듬은 뒤 남은(새로 만든 것 포함) 트랙 — 화면에서 이어서 고르게</summary>
         public List<Track> Tracks = new();
         /// <summary>연결이 끊어질 뻔해 되돌린 넷 이름</summary>
         public List<string> RevertedNets = new();
-        public bool Changed => ViasRemoved + StubsRemoved + Duplicates + ChainsChanged > 0;
+        public bool Changed => ViasRemoved + StubsRemoved + Duplicates + ChainsChanged + TearsRemoved > 0;
         public string Summary()
         {
             if (!Changed) return NetsReverted > 0 ? $"다듬기: 바꾸면 연결이 끊어져 그대로 둠 (넷 {NetsReverted}개)" : "다듬기: 이미 깔끔합니다 (바꿀 것 없음)";
@@ -44,6 +44,7 @@ public static class TrackTidy
             if (ViasRemoved > 0) parts.Add($"비아 {ViasRemoved}개 지움");
             if (StubsRemoved > 0) parts.Add($"꼬리 {StubsRemoved}개 지움");
             if (Duplicates > 0) parts.Add($"겹친·길이 0 트랙 {Duplicates}개 지움");
+            if (TearsRemoved > 0) parts.Add($"티어드롭 {TearsRemoved}개 지움 (다시 넣으려면 배선 ▾ ▸ 티어드롭 넣기)");
             if (NetsReverted > 0) parts.Add($"연결이 끊어질 뻔한 넷 {NetsReverted}개는 그대로 둠");
             return "다듬기: " + string.Join(", ", parts);
         }
@@ -67,11 +68,15 @@ public static class TrackTidy
     public static Result Tidy(Board b, IEnumerable<Track> selTracks, IEnumerable<Via>? selVias = null, Options? opt = null)
     {
         opt ??= new Options();
+        selTracks = selTracks.ToList();
+        // 티어드롭은 다듬을 넷에서 먼저 지움 (다듬은 뒤 '티어드롭 넣기' 로 다시 만듦)
+        var tearNets = selTracks.Select(t => t.Net).Concat((selVias ?? Enumerable.Empty<Via>()).Select(v => v.Net)).ToHashSet();
+        int tears = b.Tracks.RemoveAll(t => t.Tear && tearNets.Contains(t.Net));
         var all = b.Tracks.ToHashSet();
         var sel = selTracks.Where(all.Contains).ToHashSet();
         var allV = b.Vias.ToHashSet();
         var vsel = (selVias ?? Enumerable.Empty<Via>()).Where(allV.Contains).ToHashSet();
-        var res = new Result { TracksBefore = sel.Count, LengthBefore = sel.Sum(Len) };
+        var res = new Result { TracksBefore = sel.Count, LengthBefore = sel.Sum(Len), TearsRemoved = tears };
         var nets = sel.Select(t => t.Net).Concat(vsel.Select(v => v.Net)).Where(n => n != 0).Distinct().ToList();
         res.Nets = nets.Count;
         if (nets.Count == 0) { res.Tracks = sel.ToList(); res.TracksAfter = sel.Count; res.LengthAfter = res.LengthBefore; return res; }
@@ -411,7 +416,7 @@ public static class TrackTidy
 
     // ======================================================================
     /// <summary>다른 넷 동박·보드 외곽·컷아웃·슬롯홀 간격 검사 (격자 버킷으로 빠르게)</summary>
-    sealed class Obstacles
+    internal sealed class Obstacles
     {
         readonly Board b; readonly int net; readonly double clr, edge;
         const double Cell = 2.0;
@@ -454,7 +459,7 @@ public static class TrackTidy
                 int layer = p.Smd ? p.Side : -1;
                 Add(new Ob(layer, p.X - p.W / 2, p.Y - p.H / 2, p.X + p.W / 2, p.Y + p.H / 2, (x1, y1, x2, y2) => Geom.PadSegDist(pp, x1, y1, x2, y2), clr));
             }
-            foreach (var cu in b.Cutouts ?? new())
+            foreach (var cu in b.CopperCutouts())
             {
                 if (!cu.Valid) continue;
                 var c = cu; var bb = cu.Bounds();

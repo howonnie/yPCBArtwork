@@ -114,6 +114,7 @@ public static class PourFiller
         foreach (var spec in specs)
             foreach (int L in spec.Layers)
             {
+                var cuts = b.CopperCutouts();   // 컷아웃 + 금지 영역 + 둥근 모서리
                 var blocked = new bool[N];
                 var contact = new bool[N];
                 // 보드 외곽
@@ -122,7 +123,7 @@ public static class PourFiller
                     {
                         double x = i * g, y = j * g;
                         double e = Math.Min(Math.Min(x, y), Math.Min(b.Width - x, b.Height - y));
-                        if (b.Cutouts is { Count: > 0 }) e = Cutout.MinDist(b.Cutouts, x, y, e);   // 컷아웃 둘레
+                        if (cuts.Count > 0) e = Cutout.MinDist(cuts, x, y, e);   // 컷아웃·금지 영역·둥근 모서리 둘레
                         if (b.Slots is { Count: > 0 }) e = SlotHole.MinNpthDist(b.Slots, x, y, e);   // 비도금 슬롯홀
                         if (e < R.EdgeClear + half) blocked[j * cols + i] = true;
                     }
@@ -238,7 +239,7 @@ public static class PourFiller
     /// <summary>스포크 (x1,y1)-(x2,y2) 폭 w 가 다른 넷 동박·외곽·컷아웃·슬롯홀·다른 넷 동박 채우기와 간격을 지키는가</summary>
     static bool SpokeOk(Board b, int L, int net, List<PadWorld> pads, double x1, double y1, double x2, double y2, double w, double clr)
     {
-        var R = b.Rules; double h = w / 2, need = clr + h;
+        var R = b.Rules; double h = w / 2, need = clr + h; var cuts = b.CopperCutouts();
         double bx1 = Math.Min(x1, x2) - need - 2, by1 = Math.Min(y1, y2) - need - 2, bx2 = Math.Max(x1, x2) + need + 2, by2 = Math.Max(y1, y2) + need + 2;
         bool Near(double ax1, double ay1, double ax2, double ay2) => !(ax2 < bx1 || ax1 > bx2 || ay2 < by1 || ay1 > by2);
         // 외곽 / 컷아웃 / 비도금 슬롯홀
@@ -247,7 +248,7 @@ public static class PourFiller
         {
             double x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n;
             double e = Math.Min(Math.Min(x, y), Math.Min(b.Width - x, b.Height - y));
-            if (b.Cutouts is { Count: > 0 }) e = Cutout.MinDist(b.Cutouts, x, y, e);
+            if (cuts.Count > 0) e = Cutout.MinDist(cuts, x, y, e);
             if (b.Slots is { Count: > 0 }) e = SlotHole.MinNpthDist(b.Slots, x, y, e);
             if (e < R.EdgeClear + h) return false;
         }

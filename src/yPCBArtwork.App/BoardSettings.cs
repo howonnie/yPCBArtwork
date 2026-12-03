@@ -12,6 +12,8 @@ public class BoardSettings
 
     [Category("1. 보드"), DisplayName("폭 (mm)")] public double Width { get => b.Width; set => b.Width = Math.Max(5, value); }
     [Category("1. 보드"), DisplayName("높이 (mm)")] public double Height { get => b.Height; set => b.Height = Math.Max(5, value); }
+    [Category("1. 보드"), DisplayName("모서리 둥글게 (반지름 mm)"), Description("보드 네 귀퉁이를 이 반지름으로 둥글게 (0 = 직각). Gerber 외곽(GKO)·화면·인쇄에 반영되고, 자동배치·자동배선·동박 채우기·DRC 가 둥근 외곽을 지킵니다. 보통 1~3mm")]
+    public double CornerRadius { get => R.CornerRadius; set => R.CornerRadius = Math.Clamp(value, 0, Math.Min(b.Width, b.Height) / 2); }
     [Category("1. 보드"), DisplayName("레이어 수"), Description("1 = 단면(BOTTOM), 2 = 양면, 4 = 4층 (TOP/BOTTOM 신호 + 내층 IN1/IN2 평면 — '채우기 넷'에 GND:1, 3.3V:2 처럼 지정)")]
     public int Layers { get => R.Layers; set => R.Layers = value <= 1 ? 1 : (value >= 3 ? 4 : 2); }
     [Category("1. 보드"), DisplayName("자동 크기 면적 배율"), Description("자동배치 시 보드 면적 = 부품 면적 × 이 값 (클수록 넓은 보드)")]
@@ -55,6 +57,16 @@ public class BoardSettings
     public double ThermalSpoke { get => R.ThermalSpoke; set => R.ThermalSpoke = Math.Max(0.1, value); }
     [Category("2b. 동박 채우기"), DisplayName("SMD 패드 비아 fanout"), Description("동박이 없는 면의 SMD 패드에 짧은 트랙 + 비아를 만들어 평면에 연결")]
     public bool PourFanout { get => R.PourFanout; set => R.PourFanout = value; }
+
+    [Category("2c. 티어드롭"), DisplayName("티어드롭 길이 배율"), Description("패드 가장자리에서 트랙 쪽으로 넓히는 길이 = 패드 폭 × 이 값 (최대 2mm). 배선 ▾ ▸ 티어드롭 넣기")]
+    public double TearLength { get => R.TearLength; set => R.TearLength = Math.Clamp(value, 0.3, 3); }
+    [Category("2c. 티어드롭"), DisplayName("티어드롭 폭 배율"), Description("패드 쪽 티어드롭 폭 = 패드 폭 × 이 값 (0.2 ~ 1)")]
+    public double TearWidth { get => R.TearWidth; set => R.TearWidth = Math.Clamp(value, 0.2, 1); }
+
+    [Category("2d. 제조 출력"), DisplayName("솔더마스크 여유 (mm)"), Description("솔더마스크(GTS/GBS) 열림을 패드보다 한쪽으로 이만큼 크게. 보통 0.05 ~ 0.1")]
+    public double MaskMargin { get => R.MaskMargin; set => R.MaskMargin = Math.Clamp(value, -0.2, 1); }
+    [Category("2d. 제조 출력"), DisplayName("솔더 페이스트 여유 (mm)"), Description("메탈 마스크(GTP/GBP) 구멍을 SMD 패드보다 한쪽으로 이만큼 크게 (음수 = 작게, 보통 0 또는 -0.05). 스루홀 패드는 페이스트를 안 냄")]
+    public double PasteMargin { get => R.PasteMargin; set => R.PasteMargin = Math.Clamp(value, -0.5, 0.5); }
 
     [Category("3. 자동배선기"), DisplayName("그리드 (mm)"), Description("0.254mm(10mil) 은 2.54mm 피치 부품과 정렬")]
     public double Grid { get => R.Grid; set => R.Grid = Math.Clamp(value, 0.05, 2); }
