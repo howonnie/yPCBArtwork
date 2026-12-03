@@ -34,7 +34,10 @@ public static class Drc
             (Geom.PadSegDist(p, tr.X1, tr.Y1, tr.X1, tr.Y1) <= 0 || Geom.PadSegDist(p, tr.X2, tr.Y2, tr.X2, tr.Y2) <= 0));
         var finePitch = new HashSet<string>();
 
-        var T = board.Tracks; var V = board.Vias;
+        // 써멀 스포크도 트랙처럼 간격 검사
+        var T = board.Tracks.Concat(board.Pours.SelectMany(q => (q.Spokes ?? new()).Select(s =>
+            new Track { Net = q.Net, Layer = q.Layer, X1 = s[0], Y1 = s[1], X2 = s[2], Y2 = s[3], W = s[4] }))).ToList();
+        var V = board.Vias;
         var tb = T.Select(TB).ToArray(); var vb = V.Select(VB).ToArray(); var pb = pads.Select(PB).ToArray();
 
         for (int i = 0; i < T.Count; i++)

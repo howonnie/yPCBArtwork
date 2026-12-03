@@ -156,6 +156,9 @@ public class Rules
     public double PourClearance = 0.3;
     public double PourBias = 0;
     public bool PourExclude = false;   // true: pour 넷은 트랙 배선에서 빼고 평면으로 연결 / false: 트랙으로도 배선한 뒤 남는 공간을 채움
+    public bool ThermalRelief = true;  // 동박 채우기: 자기 넷 패드를 써멀 릴리프(둘레 비움 + 십자 스포크 4개)로 연결 / false: 통째로 덮음
+    public double ThermalGap = 0;      // 써멀 패드 둘레 간격 (0 = 동박 여유와 같게)
+    public double ThermalSpoke = 0.3;  // 써멀 스포크 폭 (패드보다 넓으면 패드 짧은 변으로 줄임)
     public bool PourFanout = false;    // SMD 패드 → 비아로 평면까지 내리기   // pour 레이어를 다른 넷이 쓸 때의 추가 비용 (평면을 덜 쪼개도록)
     public Rules Clone() => (Rules)MemberwiseClone();
 }

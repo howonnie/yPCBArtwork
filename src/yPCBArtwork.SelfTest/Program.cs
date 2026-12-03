@@ -95,6 +95,32 @@ var cpl = Connectivity.Compute(bpl);
 int gpl = bpl.Nets.First(n => n.Name == "GND").Id;
 Check(cpl.Done == cpl.Total && bpl.Vias.Any(v => v.Net == gpl) && Drc.Run(bpl).Count == 0,
     $"평면 전용 모드: GND 를 동박 + fanout 비아로 연결 {cpl.Done}/{cpl.Total}, DRC 0");
+{   // [5ab] 써멀 릴리프: GND 패드는 둘레가 비고 십자 스포크로만 연결, 끄면 통째로 덮음
+    var th = bpl; int gth = gpl;
+    var gp = th.AllPads().Where(p => p.Net == gth && p.OnLayer(1)).ToList();
+    double half = th.Rules.Grid * 0.71;
+    // 패드 둘레(간격 + 셀 반대각선 안)에 동박 셀이 하나라도 있으면 덮인 것
+    double tg = Math.Max(th.Rules.PourClearance, th.Rules.Clearance);
+    bool covered = th.Pours.Where(q => q.Net == gth && q.Layer == 1).Any(q => gp.Any(p =>
+    {
+        int i0 = (int)Math.Floor((p.X - p.W / 2 - tg) / q.G), i1 = (int)Math.Ceiling((p.X + p.W / 2 + tg) / q.G);
+        int j0 = (int)Math.Floor((p.Y - p.H / 2 - tg) / q.G), j1 = (int)Math.Ceiling((p.Y + p.H / 2 + tg) / q.G);
+        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
+            if (q.ContainsCell(i, j) && Geom.PadSegDist(p, i * q.G, j * q.G, i * q.G, j * q.G) - half < tg - 1e-6) return true;
+        return false;
+    }));
+    int nsp = th.Pours.Sum(q => q.Spokes.Count);
+    bool cross = th.Pours.SelectMany(q => q.Spokes).All(s => Math.Abs(s[0] - s[2]) < 1e-9 || Math.Abs(s[1] - s[3]) < 1e-9);
+    Check(!covered && nsp >= gp.Count && cross, $"[5ab] 써멀 릴리프: GND 패드 {gp.Count}개 둘레 비움, 십자 스포크 {nsp}개");
+    var cth = Connectivity.Compute(th);
+    Check(cth.NetDone[gth] && Drc.Run(th).Count == 0, "[5ab] 써멀 스포크로 GND 연결 완료, DRC 0 (스포크 간격 검사 포함)");
+    var gb = Gerber.ExportAll(th).First(kv => kv.Key.EndsWith(".GBL")).Value;
+    Check(gb.Contains("G36*") && gb.Split('\n').Count(l => l.EndsWith("D01*")) >= nsp, "[5ab] Gerber BOTTOM 에 스포크 선 출력");
+    var tj = Board.Deserialize(th.Serialize());
+    Check(tj.Pours.Sum(q => q.Spokes.Count) == nsp, "[5ab] 스포크 저장/불러오기");
+    var off = th.DeepClone(); off.Rules.ThermalRelief = false; PourFiller.Fill(off);
+    Check(off.Pours.All(q => q.Spokes.Count == 0) && off.Pours.Any(q => gp.Any(p => q.ContainsPt(p.X, p.Y))), "[5ab] 써멀 끔: 패드를 동박으로 덮음 (예전 방식)");
+}
 var gtlFiles = Gerber.ExportAll(b);
 Check(gtlFiles.First(kv => kv.Key.EndsWith(".GBL")).Value.Contains("G36*"), "Gerber BOTTOM 에 동박 영역(G36/G37) 출력");
 var bp = Board.Create(nl, new Rules { PourNets = "" }); Placer.Place(bp, true); Router.RouteAll(bp);

@@ -49,8 +49,16 @@ public static class PrintRender
             if (wires && o.Pour)
                 using (var pb = new SolidBrush(o.Mono ? Color.Black : Color.FromArgb(110, col)))
                     foreach (var q in b.Pours.Where(q => q.Layer == L))
+                    {
                         foreach (var r in q.Rects)
                             g.FillRectangle(pb, (float)((r[0] - 0.5) * q.G), (float)((r[1] - 0.5) * q.G), (float)((r[2] - r[0] + 1) * q.G), (float)((r[3] - r[1] + 1) * q.G));
+                        foreach (var s in q.Spokes ?? new())   // 써멀 스포크
+                        {
+                            double h = s[4] / 2, x1 = Math.Min(s[0], s[2]), x2 = Math.Max(s[0], s[2]), y1 = Math.Min(s[1], s[3]), y2 = Math.Max(s[1], s[3]);
+                            if (Math.Abs(s[1] - s[3]) < 1e-9) { y1 -= h; y2 += h; } else { x1 -= h; x2 += h; }
+                            g.FillRectangle(pb, (float)x1, (float)y1, (float)(x2 - x1), (float)(y2 - y1));
+                        }
+                    }
             foreach (var t in b.Tracks.Where(t => wires && t.Layer == L))
             {
                 using var pen = new Pen(col, (float)t.W) { StartCap = LineCap.Round, EndCap = LineCap.Round };
