@@ -221,7 +221,7 @@ public static class FootprintGen
                         foreach (var y in new[] { -sy, sy }) { fp.Silk.Add(new[] { R3(-sx), R3(y), R3(-ex), R3(y) }); fp.Silk.Add(new[] { R3(ex), R3(y), R3(sx), R3(y) }); }
                     if (sy - ey > 0.2)
                         foreach (var x in new[] { -sx, sx }) { fp.Silk.Add(new[] { R3(x), R3(-sy), R3(x), R3(-ey) }); fp.Silk.Add(new[] { R3(x), R3(ey), R3(x), R3(sy) }); }
-                    fp.Arcs.Add(new[] { R3(-cx - lenX / 2 - 0.35), R3(-oL), 0.15, 0, 360 });   // 1번 핀 옆 점
+                    if (FootprintLibrary.InnerPin1Spot(fp, 0.15) is { } d1) fp.Arcs.Add(new[] { d1.X, d1.Y, 0.15, 0, 360 });   // 1번 핀 점 (몸체 안쪽)
                 }
                 else
                 {
@@ -437,19 +437,15 @@ public static class FootprintGen
         return fp;
     }
 
-    /// <summary>SMD 탄탈: 패드 폭 = W1+0.15, 바깥 끝 = L/2+0.55, 안쪽 끝 = L/2-A-0.1. 1번 = + (왼쪽, 바깥에 극성 선)</summary>
+    /// <summary>SMD 탄탈: 패드 폭 = W1+0.15, 바깥 끝 = L/2+0.55, 안쪽 끝 = L/2-A-0.1. 1번 = + (왼쪽 굵은 선 + '+' 기호)</summary>
     public static Footprint Tantal(string name, double L, double W, double W1, double A)
     {
         var fp = new Footprint { Name = name };
         double outer = L / 2 + 0.55, inner = L / 2 - A - 0.1, len = outer - inner, cx = (outer + inner) / 2, pw = W1 + 0.15;
         fp.Pads.Add(new PadDef { Name = "1", X = -cx, Y = 0, W = len, H = pw, Shape = PadShape.Rect, Smd = true });
         fp.Pads.Add(new PadDef { Name = "2", X = cx, Y = 0, W = len, H = pw, Shape = PadShape.Rect, Smd = true });
-        double hx = L / 2, hy = Math.Max(W, pw) / 2 + 0.2, px = outer + 0.35;
-        fp.Silk.AddRange(new[]
-        {
-            new[] { -px, -hy, hx, -hy }, new[] { -px, hy, hx, hy },          // 위·아래
-            new[] { -px, -hy, -px, hy }, new[] { -px + 0.15, -hy, -px + 0.15, hy },   // + 쪽 극성 띠 (두 줄)
-        });
+        double hx = outer + 0.25, hy = Math.Max(W, pw) / 2 + 0.2;
+        FootprintLibrary.TantalSilk(fp, Math.Round(hx, 3), Math.Round(hy, 3));   // + 쪽 굵은 선, - 쪽 가는 선, '+' 기호
         ClipSilk(fp);
         FootprintLibrary.UpdateCourtyard(fp);
         return fp;
@@ -507,10 +503,10 @@ public static class FootprintGen
             new[] { -h + ch, -h, h, -h }, new[] { h, -h, h, h }, new[] { h, h, -h + ch, h },
             new[] { -h + ch, h, -h, h - ch }, new[] { -h, h - ch, -h, -h + ch }, new[] { -h, -h + ch, -h + ch, -h },
         });
-        // + 표시 (1번 패드 위)
-        double mx = -px, my = -h - 0.8, s = 0.4;
-        fp.Silk.Add(new[] { mx - s, my, mx + s, my });
-        fp.Silk.Add(new[] { mx, my - s, mx, my + s });
+        // + 표시: 몸체 안쪽, 1번 쪽 위 (모서리 깎인 선을 피해 패드 중심의 절반 위치, v0.19.2 — 예전엔 몸체 밖)
+        double room = h - c / 2 - 0.2 - 0.15, s = Math.Min(0.5, (room - 0.1) / 2);
+        if (s >= 0.25) FootprintLibrary.PlusSign(fp, Math.Round(-px / 2, 3), Math.Round(-(c / 2 + 0.2 + room / 2), 3), Math.Round(s, 3));
+        else FootprintLibrary.PlusSign(fp, Math.Round(-px, 3), Math.Round(-h - 0.8, 3), 0.4);
         ClipSilk(fp);
         FootprintLibrary.UpdateCourtyard(fp);
         return fp;

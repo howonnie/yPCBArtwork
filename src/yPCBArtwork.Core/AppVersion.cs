@@ -3,7 +3,7 @@ namespace YPcb.Core;
 
 public static class AppVersion
 {
-    public const string Version = "0.19.1";
+    public const string Version = "0.19.2";
     public const string Date = "2026-12-06";
     public static string Title => $"yPCBArtwork v{Version}";
 }

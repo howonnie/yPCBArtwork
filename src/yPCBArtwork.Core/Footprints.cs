@@ -91,7 +91,19 @@ public static class Footprints
     static Footprint ChipFp(string name, string code)
     {
         var d = Chip[code];
-        return Finish(name, new List<PadDef> { Smd(1, -d[0] / 2, 0, d[1], d[2]), Smd(2, d[0] / 2, 0, d[1], d[2]) });
+        var pads = new List<PadDef> { Smd(1, -d[0] / 2, 0, d[1], d[2]), Smd(2, d[0] / 2, 0, d[1], d[2]) };
+        if (Regex.IsMatch(name, "^(D|LED)", RegexOptions.IgnoreCase)) return Diode(name, pads, new[] { d[0] + d[1], d[2] });   // 칩 다이오드·LED
+        return Finish(name, pads);
+    }
+    /// <summary>다이오드 2단자 (1 = A 왼쪽, 2 = K 오른쪽): 몸체 외곽 + K 쪽 굵은 선 + ▶| 기호</summary>
+    static Footprint Diode(string name, List<PadDef> pads, double[] body)
+    {
+        var fp = Finish(name, pads, body);
+        double sx = Math.Max(body[0] / 2, pads.Max(p => p.X + p.W / 2) + 0.25), sy = Math.Max(body[1] / 2, pads.Max(p => p.H) / 2 + 0.25);
+        fp.Silk.Clear();
+        FootprintLibrary.DiodeSilk(fp, Math.Round(sx, 3), Math.Round(sy, 3));
+        FootprintLibrary.UpdateCourtyard(fp);
+        return fp;
     }
     static Footprint TwoPinTH(string name, double spacing, double pad, double drill, double[]? body = null) =>
         Finish(name, new List<PadDef> { Th(1, -spacing / 2, 0, pad, drill, true), Th(2, spacing / 2, 0, pad, drill) }, body);
@@ -189,11 +201,11 @@ public static class Footprints
             return Finish(raw, p6, new[] { 3.0, 1.6 });
         }
         if (M("^SOT-?23")) return Finish(raw, new List<PadDef> { Smd(1, -0.95, 1.1, 0.8, 0.9), Smd(2, 0.95, 1.1, 0.8, 0.9), Smd(3, 0, -1.1, 0.8, 0.9) }, new[] { 3.0, 1.4 });
-        if (M("^SOD-?123")) return Finish(raw, new List<PadDef> { Smd(1, -1.65, 0, 0.9, 1.2), Smd(2, 1.65, 0, 0.9, 1.2) }, new[] { 2.8, 1.6 });
-        if (M("^SOD-?323")) return Finish(raw, new List<PadDef> { Smd(1, -1.15, 0, 0.6, 0.5), Smd(2, 1.15, 0, 0.6, 0.5) }, new[] { 1.8, 1.3 });
-        if (M("^(SMA|DO-?214AC)")) return Finish(raw, new List<PadDef> { Smd(1, -2.0, 0, 1.5, 1.7), Smd(2, 2.0, 0, 1.5, 1.7) }, new[] { 4.4, 2.6 });
-        if (M("^(SMB|DO-?214AA)")) return Finish(raw, new List<PadDef> { Smd(1, -2.2, 0, 2.2, 2.4), Smd(2, 2.2, 0, 2.2, 2.4) }, new[] { 4.4, 3.6 });
-        if (M("^(SMC|DO-?214AB)")) return Finish(raw, new List<PadDef> { Smd(1, -3.4, 0, 2.5, 3.3), Smd(2, 3.4, 0, 2.5, 3.3) }, new[] { 6.9, 5.9 });
+        if (M("^SOD-?123")) return Diode(raw, new List<PadDef> { Smd(1, -1.65, 0, 0.9, 1.2), Smd(2, 1.65, 0, 0.9, 1.2) }, new[] { 2.8, 1.6 });
+        if (M("^SOD-?323")) return Diode(raw, new List<PadDef> { Smd(1, -1.15, 0, 0.6, 0.5), Smd(2, 1.15, 0, 0.6, 0.5) }, new[] { 1.8, 1.3 });
+        if (M("^(SMA|DO-?214AC)")) return Diode(raw, new List<PadDef> { Smd(1, -2.0, 0, 1.5, 1.7), Smd(2, 2.0, 0, 1.5, 1.7) }, new[] { 4.4, 2.6 });
+        if (M("^(SMB|DO-?214AA)")) return Diode(raw, new List<PadDef> { Smd(1, -2.2, 0, 2.2, 2.4), Smd(2, 2.2, 0, 2.2, 2.4) }, new[] { 4.4, 3.6 });
+        if (M("^(SMC|DO-?214AB)")) return Diode(raw, new List<PadDef> { Smd(1, -3.4, 0, 2.5, 3.3), Smd(2, 3.4, 0, 2.5, 3.3) }, new[] { 6.9, 5.9 });
         if (M("^HC-?49")) return TwoPinTH(raw, 4.88, 1.6, 0.8, new[] { 11.0, 4.6 });
         if (M("^TO-?220")) return Finish(raw, new List<PadDef> { Th(1, -2.54, 0, 1.9, 1.1, true), Th(2, 0, 0, 1.9, 1.1), Th(3, 2.54, 0, 1.9, 1.1) }, new[] { 10.2, 4.6 });
         if (M("^TO-?92")) return Finish(raw, new List<PadDef> { Th(1, -2.54, 0, 1.5, 0.8, true), Th(2, 0, 0, 1.5, 0.8), Th(3, 2.54, 0, 1.5, 0.8) }, new[] { 5.2, 3.8 });
