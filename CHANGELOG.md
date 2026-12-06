@@ -1,10 +1,22 @@
 # yPCBArtwork 변경 내역
 
-배포할 때마다 버전을 올리고 여기에 적습니다. 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에 있고, 프로그램 제목 표시줄과 툴바 왼쪽에 보입니다. 배포 ZIP 이름에도 버전이 붙습니다 (`yPCBArtwork-CSharp-v0.18.0.zip`). 배포 ZIP 에는 소스만 넣고 bin 폴더(실행 파일)는 넣지 않습니다.
+배포할 때마다 버전을 올리고 여기에 적습니다. 버전은 `src/yPCBArtwork.Core/AppVersion.cs` 에 있고, 프로그램 제목 표시줄과 툴바 왼쪽에 보입니다. 배포 ZIP 이름에도 버전이 붙습니다 (`yPCBArtwork-CSharp-v0.19.0.zip`). 배포 ZIP 에는 소스만 넣고 bin 폴더(실행 파일)는 넣지 않습니다.
 
 - 큰 기능 묶음은 가운데 숫자(0.**2**.0), 고침·작은 추가는 끝 숫자(0.1.**1**)를 올립니다.
 - **2026-11-01 번호 다시 매김**: 아직 실사용 단계가 아니므로 v1.9.0 을 **v0.1.0** 으로 바꾸고 여기서 다시 시작합니다. 아래 v1.x 항목은 그 이전의 기록(옛 번호)입니다.
 - **2026-11-05 번호 다시 매김**: v1.0.0 까지 더 넣고 고칠 것이 많으므로 v0.9.5 를 **v0.5.0** 으로 낮춰 다시 시작합니다. 아래 '옛 v0.5.0 ~ 옛 v0.9.5' 항목은 그 사이의 기록이고, 그때의 ZIP 은 `yPCBArtwork-CSharp-old-v0.x.x.zip` 으로 이름을 바꿔 두었습니다.
+
+## v0.19.0 — 2026-12-06
+실제로 만든 보드 두 장(**YPC20A-MAIN V1.0**, **DUTCHCOFFEE-2**)의 거버와 BOM 에서 부품별 풋프린트를 재서 앞으로의 **기본 풋프린트** 로 정했습니다.
+- 거버(PADS)의 솔더마스크·동박·드릴을 읽어 패드 크기·간격·드릴을 재고, 실크의 부품 번호로 BOM 부품과 맞춤. 둥근 끝 패드는 Oval, 사각 패드는 Rect 그대로
+- **바뀐 기본 풋프린트** (같은 이름, 모양만 거버 기준): R/C 2012·0805, R/C 3216·1206, TT3216, SOD123, SMA, SMB, 6.3PI, 8PI, ABM3, SOT23, SOT23-5, SOT23-6, SOT223, SOIC8, TSSOP16, TSSOP20, LQFP100, QFN24, SMW250-02~08 (YPC20A) / 5PI, TT3528, SOIC16, LQFP64 (DUTCHCOFFEE)
+- **새 풋프린트**: L2012·LED2012(+0805), SO4 (TLP290), SOP4 (AQY212S), SOT23-ESDA14V2L, SOT23-BCE (MMBT9013·MMBT2222A·S8550), SC70-5/SOT353 (74HC1G14), SC7850D, NX3215SA, HDR2X20, ECH350R-02~08, 5EHDRC-02P~05P, DB9M, DB26HD, RJ45-RT7-114AAG1A, USB-A-RA, 3FGR4HD, KLT-1105VF (YPC20A) / R3225·R1210, BEAD120, FNR4020, SOIC8-EP (A4950E, 노출 패드 9), HTSSOP16 (DRV8874PWPR, 노출 패드 17), SMAW250-02~08, HDR1X12·CON12, HDR1X14·CON14, LED3MM, BUZZER12·SM-1205C (DUTCHCOFFEE)
+- **부품 이름 → 풋프린트 표**: PCB Footprint 가 비었을 때 Value 로 찾음 (TLP290 → SO4, A4950E → SOIC8-EP, CONNECTOR DB9M → DB9M, 5EHDRC(2P) → 5EHDRC-02P …). 값 안의 `SO-08`·`SOT-23`·`DO-214AC` 표기도 라이브러리의 SOIC8·SOT23·SMA 로
+- 프로그램을 열 때, 라이브러리의 **예전 기본 풋프린트 중 직접 고치지 않은 것만** 새 모양으로 바꿈 (지문으로 구분, 고친 것은 그대로)
+- 칩 템플릿(풋프린트 편집기)과 파라메트릭 0805/1206/1210 도 같은 치수
+- **확인 필요** (거버에 핀 번호가 없어 표준 번호로 붙임): RJ45 LED 핀 9~12 순서, 3FGR4HD 4핀 순서, KLT-1105VF 접점 1/2 와 고정 다리 M1/M2, DB9M/DB26HD 고정 구멍 이름 M1/M2
+- 두 보드가 서로 다른 곳 (YPC20A 기준을 씀): SMA (DUTCHCOFFEE 는 패드 2.794 × 3.048, 간격 4.064), LED2012 (DUTCHCOFFEE 는 둥근 끝 1.524 × 1.143)
+- 자체 테스트 [6f] (거버 기준 치수, 노출 패드, 커넥터 핀 수, 값 → 풋프린트, 'SOT-23' 표기, 고친 풋프린트는 안 바꿈)
 
 ## v0.18.0 — 2026-12-03
 PADS·KiCad·Altium 같은 PCB 프로그램에서 흔히 쓰는데 yPCBArtwork 에 없던 기능을 넣었습니다.

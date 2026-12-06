@@ -307,8 +307,8 @@ Check(sbd.Components[pcIdx].FpName == "DIP4" && sbd.Nets.First(n => n.Name == "G
 Console.WriteLine("== 풋프린트 라이브러리");
 var r2012 = FootprintLibrary.Template("칩 저항 2012");
 var c2012 = FootprintLibrary.Template("세라믹 콘덴서 2012");
-Check(r2012.Name == "R2012" && r2012.Pads.Count == 2 && r2012.Pads.All(q => q.Smd) && Math.Abs(r2012.Pads[1].X - r2012.Pads[0].X - 1.9) < 1e-9 && r2012.Silk.Count == 4,
-      "템플릿: 칩 저항 2012 (패드 1.0×1.35mm, 중심간격 1.9mm, 사각형 실크)");
+Check(r2012.Name == "R2012" && r2012.Pads.Count == 2 && r2012.Pads.All(q => q.Smd) && Math.Abs(r2012.Pads[1].X - r2012.Pads[0].X - 2.032) < 1e-9 && r2012.Silk.Count == 4,
+      "템플릿: 칩 저항 2012 (YPC20A 거버 기준 패드 1.016×1.27mm, 중심간격 2.032mm, 사각형 실크)");
 Check(c2012.Name == "C2012" && c2012.Silk.Count == 2 && c2012.Silk.All(s => Math.Abs(s[1] - s[3]) < 1e-9), "템플릿: 세라믹 콘덴서 2012 (위/아래 가로선 실크)");
 bool silkOffPads = new[] { r2012, c2012 }.All(f => f.Silk.All(s => f.Pads.All(q =>
     Geom.PadSegDist(new PadWorld { X = q.X, Y = q.Y, W = q.W, H = q.H, Shape = q.Shape }, s[0], s[1], s[2], s[3]) >= 0.2)));
@@ -361,15 +361,15 @@ var std = FootprintGen.Standard();
 Check(std.Count >= 60 && new[] { "SOIC8", "TSSOP20", "LQFP64", "LQFP100", "QFN32", "DIP8", "R2012", "C0805", "SOT23", "HDR1X4" }.All(n => std.Any(f => f.Name == n)),
       $"기본 풋프린트 {std.Count}개 (SOIC/TSSOP/LQFP/QFN/DIP/칩/SOT/헤더)");
 double RectGap(PadDef a, PadDef b) => Math.Max(Math.Abs(a.X - b.X) - (a.W + b.W) / 2, Math.Abs(a.Y - b.Y) - (a.H + b.H) / 2);
-var tight = std.Where(f => f.Pads.Count > 1).Select(f => (f.Name, gap: f.Pads.SelectMany((a, i) => f.Pads.Skip(i + 1).Where(b => a.X != b.X || a.Y != b.Y).Select(b => RectGap(a, b))).DefaultIfEmpty(9).Min()))   // 같은 자리 패드(USB-C A1/B12 등)는 일부러 겹침
+var tight = std.Where(f => f.Pads.Count > 1).Select(f => (f.Name, gap: f.Pads.SelectMany((a, i) => f.Pads.Skip(i + 1).Where(b => (a.X != b.X || a.Y != b.Y) && !(a.Drill > 0 && a.W == a.Drill) && !(b.Drill > 0 && b.W == b.Drill)).Select(b => RectGap(a, b))).DefaultIfEmpty(9).Min()))   // 같은 자리 패드(USB-C A1/B12 등)는 일부러 겹침
                .Where(t => t.gap < 0.199).ToList();
 Check(tight.Count == 0, "기본 풋프린트 패드 사이 0.2mm 이상 " + string.Join(", ", tight.Select(t => $"{t.Name}:{t.gap:0.###}")));
 var silkHit = std.Where(f => f.SilkLines().Any(s => f.Pads.Any(q =>
     Geom.PadSegDist(new PadWorld { X = q.X, Y = q.Y, W = q.W, H = q.H, Shape = q.Shape }, s[0], s[1], s[2], s[3]) < 0.15))).Select(f => f.Name).ToList();
 Check(silkHit.Count == 0, "기본 풋프린트 실크가 패드에 닿지 않음 " + string.Join(", ", silkHit));
 var so8 = std.First(f => f.Name == "SOIC8");
-Check(Math.Abs(so8.Pads[0].W - 1.55) < 0.06 && Math.Abs(so8.Pads[0].H - 0.6) < 0.06 && Math.Abs(so8.Pads[4].X - so8.Pads[0].X - 5.4) < 0.1 && so8.Pads[0].Y < so8.Pads[3].Y && so8.Pads[4].X > 0 && so8.Pads[4].Y > 0,
-      $"SOIC8 랜드 ≈ IPC (1.55×0.6, 간격 5.4): {so8.Pads[0].W}×{so8.Pads[0].H}, {so8.Pads[4].X - so8.Pads[0].X:0.##}, 1번 왼쪽 위·5번 오른쪽 아래");
+Check(Math.Abs(so8.Pads[0].W - 1.778) < 0.01 && Math.Abs(so8.Pads[0].H - 0.762) < 0.01 && Math.Abs(so8.Pads[4].X - so8.Pads[0].X - 6.096) < 0.01 && so8.Pads[0].Y < so8.Pads[3].Y && so8.Pads[4].X > 0 && so8.Pads[4].Y > 0,
+      $"SOIC8 랜드 = YPC20A 거버 (1.778×0.762, 간격 6.096): {so8.Pads[0].W}×{so8.Pads[0].H}, {so8.Pads[4].X - so8.Pads[0].X:0.##}, 1번 왼쪽 위·5번 오른쪽 아래");
 var lq = std.First(f => f.Name == "LQFP64");
 Check(lq.Pads.Count == 64 && lq.Pads[0].X < 0 && lq.Pads[0].Y < 0 && lq.Pads[16].Y > 0 && lq.Pads[32].X > 0 && lq.Pads[48].Y < 0 && Math.Abs(lq.Pads[1].Y - lq.Pads[0].Y - 0.5) < 1e-9,
       "LQFP64: 64패드, 0.5mm, 1번 왼쪽 위에서 반시계");
@@ -414,15 +414,15 @@ try
     var smw = FootprintLibrary.Current.Find("SMW250-04");
     Check(Enumerable.Range(2, 7).All(n => FootprintLibrary.Current.Find($"SMW250-{n:00}")?.Pads.Count == n) && smw != null && Math.Abs(smw.Pads[3].X - smw.Pads[0].X - 7.5) < 1e-6, "SMW250-02 ~ 08: 2.5mm 피치");
     var abm = Footprints.Make("ABM3-8.000MHZ-D2Y-T", 2);
-    Check(abm.Pads.Count == 2 && abm.Pads.All(q => q.Smd) && Math.Abs(abm.Pads[1].X - abm.Pads[0].X - 4.1) < 1e-6 && Footprints.Guess("Y1", "ABM3-8.000MHZ-D2Y-T", 2).StartsWith("ABM3"), "ABM3-8.000MHZ-D2Y-T: 2패드 4.1mm 간격");
+    Check(abm.Pads.Count == 2 && abm.Pads.All(q => q.Smd) && Math.Abs(abm.Pads[1].X - abm.Pads[0].X - 4.7) < 1e-6 && Footprints.Guess("Y1", "ABM3-8.000MHZ-D2Y-T", 2).StartsWith("ABM3"), "ABM3-8.000MHZ-D2Y-T: 2패드 4.7mm 간격 (YPC20A 거버)");
     var lqh = Footprints.Make("LQH3NPN2R2MJ0", 2);
     Check(lqh.Pads.Count == 2 && lqh.Pads.All(q => q.Smd && q.W == 1.4 && q.H == 3.0) && Math.Abs(lqh.Pads[1].X - lqh.Pads[0].X - 2.2) < 1e-6
           && Footprints.Guess("L1", "LQH3NPN2R2MJ0", 2).StartsWith("LQH3NP"), "LQH3NPN2R2MJ0: 2패드 1.4×3.0, 중심 2.2mm");
     var ec = FootprintLibrary.Current.Find("6.3PI");
-    Check(ec != null && Math.Abs(ec.Pads[1].X - ec.Pads[0].X - (1.9 + 3.5)) < 1e-9 && ec.Pads[0].H == 1.6
-          && new[] { "4PI", "5PI", "8PI", "10PI" }.All(n => FootprintLibrary.Current.Find(n) != null), "전해콘덴서 4/5/6.3/8/10파이 (6.3: 패드 사이 1.9, 길이 3.5, 폭 1.6)");
+    Check(ec != null && Math.Abs(ec.Pads[1].X - ec.Pads[0].X - 5.842) < 1e-9 && ec.Pads[0].H == 1.778
+          && new[] { "4PI", "5PI", "8PI", "10PI" }.All(n => FootprintLibrary.Current.Find(n) != null), "전해콘덴서 4/5/6.3/8/10파이 (6.3: YPC20A 거버 패드 4.064×1.778, 간격 5.842)");
     Check(new[] { "TT3216", "TT3528", "TT6032", "TT7343", "TT7361" }.All(n => FootprintLibrary.Current.Find(n)?.Pads.Count == 2)
-          && Math.Abs(FootprintLibrary.Current.Find("TT3528")!.Pads[0].H - 2.35) < 1e-9, "탄탈 3216/3528/6032/7343/7361 (3528 패드 폭 2.35)");
+          && Math.Abs(FootprintLibrary.Current.Find("TT3528")!.Pads[0].H - 3.048) < 1e-9, "탄탈 3216/3528/6032/7343/7361 (3528 = DUTCHCOFFEE 거버 패드 폭 3.048)");
     Check(Footprints.Guess("C12", "2.2uF/TT/C3216", 2) == "TT3216" && Footprints.Guess("C37", "10uF/10V/TT/3216", 2) == "TT3216"
           && Footprints.Guess("C1", "10uF/C3216", 2) == "C3216", "Value 의 TT/C3216 → 탄탈 TT3216 (TT 없으면 칩 C3216)");
     var usbc = FootprintLibrary.Current.Find("USBC_16P");
@@ -1258,6 +1258,36 @@ Console.WriteLine("\n[6a~6f] v0.18.0 일반 PCB 기능 (티어드롭·페이스�
     var pc = new Component { Ref = "X1", X = 1.2, Y = 1.2, Fp = new Footprint { Courtyard = new RectD(-0.5, -0.5, 0.5, 0.5) } };
     Check(Cutout.RectHits(rb.CopperCutouts(), Board.Courtyard(pc), 0.5) && !Cutout.RectHits(rb.Cutouts, Board.Courtyard(pc), 0.5), "[6e] 모서리 조각 안 부품은 배치 충돌");
     Check(Board.Deserialize(rb.Serialize()).Rules.CornerRadius == 3 && Board.Deserialize(rb.Serialize()).Cutouts.Count == 0, "[6e] 반지름 저장, 모서리 조각은 저장 안 함");
+}
+
+// [6f] YPC20A·DUTCHCOFFEE 거버 기준 기본 풋프린트 (2026-12-06)
+{
+    Console.WriteLine("[6f] 거버 기준 기본 풋프린트");
+    var yStd = FootprintGen.Standard();
+    Footprint YG(string n) => yStd.First(f => f.Name == n);
+    var yR = YG("R2012");
+    Check(yR.Pads.Count == 2 && Math.Abs(yR.Pads[1].X - yR.Pads[0].X - 2.032) < 1e-6 && yR.Pads[0].W == 1.016 && yR.Pads[0].H == 1.27, "[6f] R2012 = 패드 1.016 × 1.27, 간격 2.032");
+    Check(Math.Abs(YG("TT3216").Pads[1].X - YG("TT3216").Pads[0].X - 2.794) < 1e-6 && YG("C1206").Pads[0].H == 2.032, "[6f] 3216 = 패드 1.27 × 2.032, 간격 2.794");
+    var ySo = YG("SOIC8");
+    Check(ySo.Pads.Count == 8 && Math.Abs(ySo.Pads[7].X - ySo.Pads[0].X - 6.096) < 1e-6 && ySo.Pads[0].Shape == PadShape.Oval, "[6f] SOIC8 열 간격 6.096, 둥근 끝 패드");
+    var yQ = YG("LQFP100");
+    Check(yQ.Pads.Count == 100 && Math.Abs(yQ.Pads[50].X - yQ.Pads[0].X - 16.2) < 1e-6 && yQ.Pads[0].Y < yQ.Pads[1].Y, "[6f] LQFP100 패드 줄 간격 16.2, 1번 왼쪽 위에서 아래로");
+    Check(YG("QFN24").Pads.Count == 25 && YG("SOIC8-EP").Pads.Count == 9 && YG("HTSSOP16").Pads.Count == 17, "[6f] 노출 패드 (QFN24 25번, SOIC8-EP 9번, HTSSOP16 17번)");
+    Check(YG("DB9M").Pads.Count == 11 && YG("DB26HD").Pads.Count == 28 && YG("RJ45-RT7-114AAG1A").Pads.Count == 16 && YG("HDR2X20").Pads.Count == 40, "[6f] 커넥터 핀 수 (DB9M, DB26HD, RJ45, HDR2X20)");
+    Check(yStd.GroupBy(f => f.Name.ToUpperInvariant()).All(g => g.Count() == 1), "[6f] 기본 풋프린트 이름 중복 없음");
+    var ySave = FootprintLibrary.Current;
+    FootprintLibrary.Current = new FootprintLibrary(); FootprintLibrary.Current.AddStandard();
+    Check(Footprints.Guess("U14", "TLP290", 4) == "SO4" && Footprints.Guess("PC1", "AQY212S", 4) == "SOP4" && Footprints.Guess("U10", "A4950E/SO8", 9) == "SOIC8-EP"
+        && Footprints.Guess("Q2", "S8550/SOT-23", 3) == "SOT23-BCE" && Footprints.Guess("U2", "AT24C04/SO-08", 8) == "SOIC8" && Footprints.Guess("J3", "5EHDRC(2P)", 2) == "5EHDRC-02P"
+        && Footprints.Guess("P1", "CONNECTOR DB9M", 9) == "DB9M" && Footprints.Guess("R1", "10K", 2) == "R2012", "[6f] 값으로 풋프린트 추정 (TLP290 → SO4, A4950E → SOIC8-EP, SO-08 → SOIC8 …)");
+    var yAl = Footprints.TryMake("SOT-23");
+    Check(yAl != null && yAl.Pads.Count == 3 && Math.Abs(yAl.Pads[0].H - 1.397) < 1e-6, "[6f] 'SOT-23' 표기도 라이브러리 SOT23 모양");
+    // 예전 기본(v0.18.0) 그대로인 것만 새 모양으로: 지문이 맞는 예전 R2012 는 바뀌고, 직접 고친 SOIC8 은 그대로
+    var yUp = new FootprintLibrary(); yUp.AddStandard();
+    var yMine = FootprintLibrary.Clone(yUp.Find("SOIC8")!); yMine.Pads[0].W = 2.5; yUp.Put(yMine);
+    int yN = yUp.UpgradeStandard();
+    Check(yN == 0 && yUp.Find("SOIC8")!.Pads[0].W == 2.5, "[6f] 직접 고친 풋프린트는 바꾸지 않음");
+    FootprintLibrary.Current = ySave;
 }
 
 Console.WriteLine(failures == 0 ? "\n전체 통과" : $"\n실패 {failures}건");
