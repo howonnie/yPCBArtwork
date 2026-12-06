@@ -25,6 +25,43 @@ public static class RefText
         ((rot % 180) + 180) % 180 == 90 ? new RectD(x - h / 2, y - w / 2, x + h / 2, y + w / 2) : new RectD(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
     public static RectD Rect(Component c) { var (x, y, w, h, r) = Box(c); return RectOf(x, y, w, h, r); }
 
+    /// <summary>
+    /// 부품 몸체 (보드 좌표): 풋프린트 실크 외곽선 + 패드를 감싼 사각형, 코트야드 안으로 자름.
+    /// 코트야드는 여유가 넉넉해서(2012 칩 4.5 x 2.8) 번호 글자가 부품에서 멀어지므로, 글자 자리는 몸체 기준으로 잡음 (v0.19.3)
+    /// </summary>
+    public static RectD Body(Component c)
+    {
+        var cy = Board.Courtyard(c);
+        double x1 = double.MaxValue, y1 = double.MaxValue, x2 = double.MinValue, y2 = double.MinValue;
+        void P(double lx, double ly)
+        {
+            var (ox, oy) = Board.Xf(c, lx, ly); double x = c.X + ox, y = c.Y + oy;
+            if (x < cy.X1 - 0.5 || x > cy.X2 + 0.5 || y < cy.Y1 - 0.5 || y > cy.Y2 + 0.5) return;   // 코트야드 밖 엉뚱한 실크는 무시
+            x1 = Math.Min(x1, x); y1 = Math.Min(y1, y); x2 = Math.Max(x2, x); y2 = Math.Max(y2, y);
+        }
+        foreach (var l in c.Fp.SilkLines()) { P(l[0], l[1]); P(l[2], l[3]); }
+        foreach (var p in c.Fp.Pads) { double hw = Math.Max(p.W, p.Drill) / 2, hh = Math.Max(p.H, p.Drill) / 2; P(p.X - hw, p.Y - hh); P(p.X + hw, p.Y + hh); }
+        if (x1 > x2) return cy;
+        return new RectD(Math.Max(x1, cy.X1), Math.Max(y1, cy.Y1), Math.Min(x2, cy.X2), Math.Min(y2, cy.Y2));
+    }
+
+    /// <summary>부품 실크 선 (보드 좌표, 코트야드 밖으로 멀리 나간 선은 뺌)</summary>
+    public static IEnumerable<double[]> SilkWorld(Component c)
+    {
+        var cy = Inf(Board.Courtyard(c), 0.5);
+        foreach (var l in c.Fp.SilkLines())
+        {
+            var (ax, ay) = Board.Xf(c, l[0], l[1]); var (bx, by) = Board.Xf(c, l[2], l[3]);
+            var q = new[] { c.X + ax, c.Y + ay, c.X + bx, c.Y + by };
+            bool inA = q[0] >= cy.X1 && q[0] <= cy.X2 && q[1] >= cy.Y1 && q[1] <= cy.Y2, inB = q[2] >= cy.X1 && q[2] <= cy.X2 && q[3] >= cy.Y1 && q[3] <= cy.Y2;
+            if (inA || inB) yield return q;
+        }
+    }
+    public const double SilkLineW = 0.15;
+    /// <summary>글자 사각형이 실크 선(폭 0.15 + 여유 clr)과 닿는지</summary>
+    public static bool HitsSilk(double[] l, RectD r, double clr) =>
+        SegHits(new Track { X1 = l[0], Y1 = l[1], X2 = l[2], Y2 = l[3], W = SilkLineW + 2 * clr }, r);
+
     /// <summary>글자 선분 (실크 거버·인쇄·화면 공통)</summary>
     public static IEnumerable<double[]> Segments(Component c)
     {
@@ -83,6 +120,7 @@ public static class RefText
         public bool AllowInside = true;      // 바깥에 자리가 없으면 자기 부품 위 (패드는 피함)
         public double FloorH = 0.6;          // 그래도 자리가 없으면 이 높이까지 (마지막 단계)
         public double PadClear = 0.2, LabelGap = 0.25, EdgeClear = 0.3;
+        public double SilkClear = 0.05, HoleClear = 0.3;   // 실크 선과 여유, 구멍(드릴)과 여유 (v0.19.3)
     }
     public class Result
     {
@@ -115,6 +153,7 @@ public static class RefText
         }
     }
     static bool Ov(RectD a, RectD b) => a.X1 < b.X2 && b.X1 < a.X2 && a.Y1 < b.Y2 && b.Y1 < a.Y2;
+    static double RDist(RectD a, RectD c) { double dx = Math.Max(0, Math.Max(c.X1 - a.X2, a.X1 - c.X2)), dy = Math.Max(0, Math.Max(c.Y1 - a.Y2, a.Y1 - c.Y2)); return Math.Sqrt(dx * dx + dy * dy); }
     static RectD Inf(RectD r, double d) => new(r.X1 - d, r.Y1 - d, r.X2 + d, r.Y2 + d);
 
     /// <summary>선분(폭 w)이 사각형과 닿는지 (Liang–Barsky)</summary>
@@ -147,7 +186,7 @@ public static class RefText
         for (int i = 0; i < b.Components.Count; i++)
         {
             var c = b.Components[i];
-            hard.Add(Inf(Board.Courtyard(c), 0.05), (i, 0));
+            hard.Add(Inf(Body(c), 0.05), (i, 0));   // 몸체 (실크 외곽 + 패드) — v0.19.3 전에는 코트야드
             if (!todoSet.Contains(i) && c.Ref != "") hard.Add(Inf(Rect(c), o.LabelGap), (i, 2));
         }
         foreach (var p in b.AllPads())
@@ -155,9 +194,17 @@ public static class RefText
             double hw = p.W / 2, hh = p.H / 2;
             if (p.Drill > 0) { hw = Math.Max(hw, p.Drill / 2); hh = Math.Max(hh, p.Drill / 2); }
             hard.Add(new RectD(p.X - hw - o.PadClear, p.Y - hh - o.PadClear, p.X + hw + o.PadClear, p.Y + hh + o.PadClear), (p.CompIndex, 1));
+            if (p.Drill > 0) { double dr = p.Drill / 2 + o.HoleClear; hard.Add(new RectD(p.X - dr, p.Y - dr, p.X + dr, p.Y + dr), (p.CompIndex, 1)); }
         }
         foreach (var st in b.Texts) hard.Add(Inf(Rect(st), o.LabelGap), (-1, 2));   // 실크 글자도 피함
         foreach (var v in b.Vias) { double r = v.D / 2 + o.PadClear; hard.Add(new RectD(v.X - r, v.Y - r, v.X + r, v.Y + r), (-1, 1)); }
+        var silk = new Index<(double[] l, bool bottom)>();   // 모든 부품의 실크 선 (자기 부품 선도 피함, 같은 면만)
+        foreach (var c in b.Components)
+            foreach (var l in SilkWorld(c))
+                silk.Add(new RectD(Math.Min(l[0], l[2]), Math.Min(l[1], l[3]), Math.Max(l[0], l[2]), Math.Max(l[1], l[3])), (l, c.Bottom));
+        bool OnSilk(RectD r, bool bottom) { foreach (var (_, (l, bt)) in silk.Query(Inf(r, o.SilkClear + SilkLineW))) if (bt == bottom && HitsSilk(l, r, o.SilkClear)) return true; return false; }
+        var bodies = new Index<int>();
+        for (int i = 0; i < b.Components.Count; i++) if (b.Components[i].Ref != "") bodies.Add(Body(b.Components[i]), i);
         var tracks = new Index<Track>();
         foreach (var t in b.Tracks) tracks.Add(new RectD(Math.Min(t.X1, t.X2) - t.W / 2, Math.Min(t.Y1, t.Y2) - t.W / 2, Math.Max(t.X1, t.X2) + t.W / 2, Math.Max(t.Y1, t.Y2) + t.W / 2), t);
 
@@ -169,26 +216,30 @@ public static class RefText
             if (SlotHole.RectHits(b.Slots, r, E)) return false;   // 슬롯홀도
             foreach (var (_, (owner, kind)) in hard.Query(r))
                 if (!(kind == 0 && owner == ci)) return false;   // 자기 부품 외곽 위는 허용 (비용)
-            return true;
+            return !OnSilk(r, b.Components[ci].Bottom);
         }
         double Cost(int ci, RectD r, RectD cy)
         {
             double k = 0;
             foreach (var (_, t) in tracks.Query(r)) if (SegHits(t, r)) k += 1.5;
             if (Ov(r, cy)) k += 8;
+            // v0.19.3: 다른 부품 몸체가 자기 몸체보다 더 가까우면 어느 부품 번호인지 헷갈림 → 비용
+            double own = RDist(r, cy);
+            foreach (var (br, oi) in bodies.Query(Inf(r, own + 0.01)))
+                if (oi != ci && b.Components[oi].Bottom == b.Components[ci].Bottom && RDist(r, br) < own - 0.05) { k += 6 + 4 * (own - RDist(r, br)); break; }
             return k;
         }
         // 후보: 부품 외곽 둘레 (위·오른쪽·아래·왼쪽 × 정렬 × 간격), 세로
         IEnumerable<(double x, double y, int rot, double cost)> Outside(Component c, double h)
         {
-            var cy = Board.Courtyard(c); double w = Width(c.Ref, h), mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
-            var gaps = new[] { 0.15, 0.5, 1.0, 1.6, 2.3, 3.0 };
+            var cy = Body(c); double w = Width(c.Ref, h), mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
+            var gaps = Enumerable.Range(2, 19).Select(k => k * 0.05).Concat(new[] { 1.3, 1.6, 2.0, 2.5, 3.0 }).ToArray();   // 0.1~1.0 은 0.05 간격 (좁은 틈에도 들어가게)
             foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
             {
                 double bw = rot == 0 ? w : h, bh = rot == 0 ? h : w, rc = rot == 0 ? 0 : 1.2;
                 for (int gi = 0; gi < gaps.Length; gi++)
                 {
-                    double g = gaps[gi], gc = gi * 0.8 + rc;
+                    double g = gaps[gi], gc = g * 1.6 + rc;
                     var xs = new[] { (cy.X1 + bw / 2, 0.0), (mx, 0.15), (cy.X2 - bw / 2, 0.3) };
                     var ys = new[] { (my, 0.0), (cy.Y1 + bh / 2, 0.15), (cy.Y2 - bh / 2, 0.3) };
                     foreach (var (x, ac) in xs) yield return (x, cy.Y1 - g - bh / 2, rot, gc + ac);           // 위
@@ -201,7 +252,7 @@ public static class RefText
         // 부품 위 (가운데부터, 패드 사이 빈 곳)
         IEnumerable<(double x, double y, int rot, double cost)> Inside(Component c, double h)
         {
-            var cy = Board.Courtyard(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
+            var cy = Body(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
             foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
             {
                 double rc = rot == 0 ? 0 : 1.2;
@@ -217,7 +268,7 @@ public static class RefText
         // 마지막 수단: 부품 둘레를 넓게 (보드 안, 다른 글자와 안 겹치게)
         IEnumerable<(double x, double y, int rot, double cost)> Far(Component c, double h)
         {
-            var cy = Board.Courtyard(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
+            var cy = Body(c); double mx = (cy.X1 + cy.X2) / 2, my = (cy.Y1 + cy.Y2) / 2;
             double R = Math.Max(b.Width, b.Height);
             for (double d = 0; d <= R; d += 0.5)
                 foreach (int rot in o.AllowVertical ? new[] { 0, 90 } : new[] { 0 })
@@ -233,7 +284,7 @@ public static class RefText
             if (Cutout.RectHits(b.Cutouts, r, E) || SlotHole.RectHits(b.Slots, r, E)) return false;
             foreach (var (_, (owner, kind)) in hard.Query(r))
                 if (kind == 2 || (kind == 1 && relax < 2)) return false;
-            return true;
+            return relax >= 2 || !OnSilk(r, b.Components[ci].Bottom);
         }
         double CostR(int ci, RectD r, RectD cy, int relax)
         {
@@ -250,19 +301,20 @@ public static class RefText
         }
         double floorH = Math.Min(o.MinH, o.FloorH);
         // 단계: 바깥(단단히) → 바깥(남의 부품 외곽 위) → 자기 부품 위 → 더 작게 바깥 → 넓게 찾기
+        // v0.19.3: 바깥(단단히)은 마지막 높이(FloorH)까지 먼저 — 남의 부품 몸체 위(가려짐)보다 작은 글자가 나음
         var stages = new List<(Func<Component, double, IEnumerable<(double x, double y, int rot, double cost)>> gen, int relax, double lo, int kind)>
         {
-            (Outside, 0, o.MinH, 0), (Outside, 1, o.MinH, 1),
+            (Outside, 0, floorH, 0), (Outside, 1, o.MinH, 1),
         };
         if (o.AllowInside) stages.Add((Inside, 0, o.MinH, 2));
-        if (floorH < o.MinH - 1e-9) { stages.Add((Outside, 0, floorH, 0)); stages.Add((Outside, 1, floorH, 1)); }
+        if (floorH < o.MinH - 1e-9) stages.Add((Outside, 1, floorH, 1));
         stages.Add((Far, 1, floorH, 3)); stages.Add((Far, 2, floorH, 3));
 
         // 놓을 곳이 적은 부품부터
-        int Options(int ci) { var c = b.Components[ci]; return Outside(c, o.H).Count(k => Free(ci, RectOf(k.x, k.y, Width(c.Ref, o.H), o.H, k.rot))); }
+        int Options(int ci) { var c = b.Components[ci]; var bd = Body(c); return Outside(c, o.H).Count(k => { var r = RectOf(k.x, k.y, Width(c.Ref, o.H), o.H, k.rot); return !Ov(r, bd) && Free(ci, r); }); }
         foreach (int ci in todo.OrderBy(Options).ToList())
         {
-            var c = b.Components[ci]; var cy = Board.Courtyard(c);
+            var c = b.Components[ci]; var cy = Body(c);
             var before = Rect(c);
             bool wasOut = before.X1 < 0 || before.Y1 < 0 || before.X2 > b.Width || before.Y2 > b.Height;
             (double x, double y, int rot, double h, double cost, int kind)? best = null;
@@ -277,7 +329,7 @@ public static class RefText
                     {
                         if (kind == 3 && best != null && (cost0 - 0.6) / 1.3 > best.Value.cost) break;   // 더 먼 고리는 볼 필요 없음
                         if (kind == 3 && ++seen > 60000) break;
-                        var r = RectOf(x, y, w, h, rot);
+                        var r = Inf(RectOf(x, y, w, h, rot), StrokeW(h) / 2);   // 획 굵기까지 (v0.19.3)
                         if (best != null && cost0 + hc >= best.Value.cost) continue;
                         if (!FreeR(ci, r, relax)) continue;
                         if (kind != 2 && Ov(r, cy)) continue;   // 바깥 단계에서는 자기 부품 위 안 됨
@@ -315,7 +367,7 @@ public static class RefText
     }
 
     /// <summary>번호 글자 문제 종류</summary>
-    [Flags] public enum Issue { None = 0, OffBoard = 1, OverLabel = 2, OverPad = 4, InBody = 8 }
+    [Flags] public enum Issue { None = 0, OffBoard = 1, OverLabel = 2, OverPad = 4, InBody = 8, OverSilk = 16 }
 
     /// <summary>
     /// 마무리 검사: 부품 번호 글자가 보드 밖(가장자리·컷아웃·슬롯홀 포함), 다른 번호/실크 글자와 겹침, 패드·비아 위, 자기 부품 몸체 안인지.
@@ -328,8 +380,9 @@ public static class RefText
         for (int i = 0; i < b.Components.Count; i++) if (b.Components[i].Ref != "") rects.Add((i, Rect(b.Components[i])));
         var pads = b.AllPads();
         void Add(int ci, Issue f) => res[ci] = (res.TryGetValue(ci, out var v) ? v : Issue.None) | f;
-        foreach (var (ci, r) in rects)
+        foreach (var (ci, r0) in rects)
         {
+            var r = Inf(r0, StrokeW(H(b.Components[ci])) / 2);   // 획 굵기까지 (v0.19.3)
             if (r.X1 < 0 || r.Y1 < 0 || r.X2 > b.Width || r.Y2 > b.Height || Cutout.RectHits(b.Cutouts, r, 0) || SlotHole.RectHits(b.Slots, r, 0)) Add(ci, Issue.OffBoard);
             foreach (var p in pads)
             {
@@ -338,7 +391,12 @@ public static class RefText
             }
             foreach (var v in b.Vias) if (Ov(r, new RectD(v.X - v.D / 2, v.Y - v.D / 2, v.X + v.D / 2, v.Y + v.D / 2))) { Add(ci, Issue.OverPad); break; }
             foreach (var st in b.Texts) if (st.Bottom == b.Components[ci].Bottom && Ov(r, Rect(st))) { Add(ci, Issue.OverLabel); break; }
-            if (Ov(r, Board.Courtyard(b.Components[ci]))) Add(ci, Issue.InBody);
+            if (Ov(r, Body(b.Components[ci]))) Add(ci, Issue.InBody);   // v0.19.3: 코트야드가 아니라 몸체(실크 외곽 + 패드)
+            foreach (var oc in b.Components)
+            {
+                if (oc.Bottom != b.Components[ci].Bottom) continue;
+                if (SilkWorld(oc).Any(l => HitsSilk(l, r, 0))) { Add(ci, Issue.OverSilk); break; }
+            }
         }
         for (int a = 0; a < rects.Count; a++)
             for (int k = a + 1; k < rects.Count; k++)
@@ -353,6 +411,7 @@ public static class RefText
         if (Cnt(Issue.OverLabel) > 0) parts.Add($"글자 겹침 {Cnt(Issue.OverLabel)}");
         if (Cnt(Issue.OverPad) > 0) parts.Add($"패드·비아 위 {Cnt(Issue.OverPad)}");
         if (Cnt(Issue.InBody) > 0) parts.Add($"부품 몸체 안 {Cnt(Issue.InBody)}");
+        if (Cnt(Issue.OverSilk) > 0) parts.Add($"실크 선 위 {Cnt(Issue.OverSilk)}");
         return parts.Count == 0 ? "문제 없음" : string.Join(", ", parts);
     }
 

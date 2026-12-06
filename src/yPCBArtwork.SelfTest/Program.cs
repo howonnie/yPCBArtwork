@@ -827,7 +827,7 @@ Console.WriteLine("\n[5ab] 아트웍 마무리: 부품 번호 글자 정리 (보
     var (r1, left1) = RefText.Finish(fb, true);
     int Cnt(Dictionary<int, RefText.Issue> m, RefText.Issue f) => m.Values.Count(v => (v & f) != 0);
     bool ok1 = Cnt(before, RefText.Issue.OffBoard) == fb.Components.Count && Cnt(left1, RefText.Issue.OffBoard) == 0 && Cnt(left1, RefText.Issue.OverLabel) == 0
-        && Cnt(left1, RefText.Issue.InBody) == 0 && r1!.MovedIn == fb.Components.Count;
+        && Cnt(left1, RefText.Issue.InBody) == 0 && Cnt(left1, RefText.Issue.OverSilk) == 0 && r1!.MovedIn == fb.Components.Count;
     Check(ok1, $"[5ab] 블링커: 전 {RefText.Describe(fb, before)} → {r1} → {RefText.Describe(fb, left1)}");
     // 문제 글자만: 하나만 밖으로 → 그것만 옮기고 나머지는 그대로
     var keep = fb.Components.Select(c => (c.RefDx, c.RefDy)).ToList();
