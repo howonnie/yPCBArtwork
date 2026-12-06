@@ -85,7 +85,7 @@ public static class Footprints
     public static readonly Dictionary<string, double[]> Chip = new()
     {
         ["0201"] = new[] { 0.8, 0.3, 0.4 }, ["0402"] = new[] { 1.0, 0.6, 0.6 }, ["0603"] = new[] { 1.6, 0.9, 0.95 },
-        ["0805"] = new[] { 1.9, 1.0, 1.35 }, ["1206"] = new[] { 3.0, 1.15, 1.75 }, ["1210"] = new[] { 3.0, 1.15, 2.7 },
+        ["0805"] = new[] { 2.032, 1.016, 1.27 }, ["1206"] = new[] { 2.794, 1.27, 2.032 }, ["1210"] = new[] { 3.302, 1.524, 2.794 },   // 0805/1206/1210 = YPC20A·DUTCHCOFFEE 거버 기준
         ["1812"] = new[] { 4.2, 1.4, 3.4 }, ["2010"] = new[] { 4.6, 1.4, 2.6 }, ["2512"] = new[] { 6.0, 1.6, 3.3 }
     };
     static Footprint ChipFp(string name, string code)
@@ -146,6 +146,9 @@ public static class Footprints
         // Murata 파워 인덕터 'LQH3NPN2R2MJ0' 등 → 'LQH3NP' (3.0×3.0, 두께 무관)
         if (Regex.IsMatch(raw, "^LQH3NP", RegexOptions.IgnoreCase) && FootprintLibrary.Current.Find("LQH3NP") is { } lqh)
         { var f = FootprintLibrary.Clone(lqh); f.Name = raw; return f; }
+        // 'SOT-23', 'SO-08', 'DO-214AC' 처럼 표기만 다른 패키지 이름 → 라이브러리의 기본 이름(SOT23, SOIC8, SMA …)
+        if (Ypc20Footprints.Package(raw) is { } pk && !string.Equals(pk, raw, StringComparison.OrdinalIgnoreCase) && FootprintLibrary.Current.Find(pk) is { } pf)
+        { var f = FootprintLibrary.Clone(pf); f.Name = raw; return f; }
         return Parametric(raw);
     }
 
@@ -239,6 +242,8 @@ public static class Footprints
 
     static string GuessRaw(string refDes, string value, int nPins)
     {
+        // 00) 거버에서 발췌한 부품 표 (TLP290 → SO4, AQY212S → SOP4, A4950E → SOIC8-EP …) 와 값 안의 패키지 표기 (SO-08 → SOIC8)
+        if (Ypc20Footprints.FromPart(value) is { } ypn && FootprintLibrary.Current.Find(ypn) is { } pnf && pnf.Pads.Count >= Math.Min(nPins, 2)) return pnf.Name;
         // 0') 'ECH350V(2P)', '5EHDVC(3P)' 처럼 '이름(n핀)' → 라이브러리의 '이름-0nP' / '이름-nP' / '이름-0n'
         var mp = Regex.Match(value ?? "", "^\\s*([A-Za-z0-9][A-Za-z0-9.\\-]*)\\s*\\(\\s*(\\d+)\\s*P\\s*\\)", RegexOptions.IgnoreCase);
         if (mp.Success)

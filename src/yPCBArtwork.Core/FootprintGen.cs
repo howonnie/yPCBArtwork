@@ -345,6 +345,12 @@ public static class FootprintGen
         var usb = UsbC16Hro();
         list.Add(usb);
         var usb2 = FootprintLibrary.Clone(usb); usb2.Name = "USBC_16P"; list.Add(usb2);
+        // 2026-12-06: YPC20A-MAIN V1.0 / DUTCHCOFFEE 거버에서 발췌한 모양이 기본 (같은 이름은 바꾸고, 없던 것은 추가)
+        foreach (var f in Ypc20Footprints.All())
+        {
+            int i = list.FindIndex(x => string.Equals(x.Name, f.Name, StringComparison.OrdinalIgnoreCase));
+            if (i >= 0) list[i] = f; else list.Add(f);
+        }
         return list;
     }
 

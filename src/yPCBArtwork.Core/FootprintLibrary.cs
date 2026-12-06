@@ -71,6 +71,8 @@ public class FootprintLibrary
         lib.FilePath = path;
         int added = lib.AddStandard();
         if (added > 0) { log?.Invoke($"기본 풋프린트 {added}개를 라이브러리에 넣었습니다"); changed = true; }
+        int upgraded = lib.UpgradeStandard();
+        if (upgraded > 0) { log?.Invoke($"예전 기본 풋프린트 {upgraded}개를 새 기준(YPC20A·DUTCHCOFFEE 거버) 모양으로 바꿨습니다 (직접 고친 것은 그대로)"); changed = true; }
         if (changed)
             try { lib.Save(path); } catch (Exception ex) { log?.Invoke("  ⚠ 라이브러리 저장 실패: " + ex.Message); }
         else WriteBackups(path, lib.Serialize());   // 시작할 때마다 사본을 최신으로 (다른 폴더에 새 버전을 풀어도 이어 씀)
@@ -120,6 +122,20 @@ public class FootprintLibrary
         int n = 0;
         foreach (var f in FootprintGen.Standard())
             if (FindOwn(f.Name) == null) { Put(f); n++; }
+        return n;
+    }
+
+    /// <summary>
+    /// v0.18.0 까지의 기본 풋프린트를 그대로 쓰고 있으면(사용자가 고치지 않았으면) 지금 기본 모양으로 바꿈. 바꾼 개수.
+    /// 예전 기본 모양은 지문(Ypc20Footprints.OldStandardHashes)으로 알아봄 — 직접 고친 풋프린트는 지문이 달라 그대로 둠
+    /// </summary>
+    public int UpgradeStandard()
+    {
+        int n = 0;
+        var std = FootprintGen.Standard().GroupBy(f => Key(f.Name)).ToDictionary(g => g.Key, g => g.First());
+        foreach (var it in Items.ToList())
+            if (std.TryGetValue(Key(it.Name), out var nf) && Ypc20Footprints.OldStandardHashes.Contains(Ypc20Footprints.Hash(it)) && Ypc20Footprints.Hash(nf) != Ypc20Footprints.Hash(it))
+            { Put(nf); n++; }
         return n;
     }
 
@@ -279,9 +295,9 @@ public class FootprintLibrary
     {
         ["1005"] = new[] { 1.0, 0.6, 0.6, 1.0, 0.5 },
         ["1608"] = new[] { 1.6, 0.9, 0.95, 1.6, 0.8 },
-        ["2012"] = new[] { 1.9, 1.0, 1.35, 2.0, 1.25 },
-        ["3216"] = new[] { 3.0, 1.15, 1.75, 3.2, 1.6 },
-        ["3225"] = new[] { 3.0, 1.15, 2.7, 3.2, 2.5 },
+        ["2012"] = new[] { 2.032, 1.016, 1.27, 2.0, 1.25 },     // YPC20A 거버 기준 (2026-12-06)
+        ["3216"] = new[] { 2.794, 1.27, 2.032, 3.2, 1.6 },      // YPC20A 거버 기준
+        ["3225"] = new[] { 3.302, 1.524, 2.794, 3.2, 2.5 },     // DUTCHCOFFEE 거버 기준
     };
 
     public static readonly string[] TemplateNames =
