@@ -1289,6 +1289,30 @@ Console.WriteLine("\n[6a~6f] v0.18.0 일반 PCB 기능 (티어드롭·페이스�
     Check(yN == 0 && yUp.Find("SOIC8")!.Pads[0].W == 2.5, "[6f] 직접 고친 풋프린트는 바꾸지 않음");
     Check(new[] { "C0402", "C0603", "C0805", "C1005", "C1206", "C1608", "C2012", "C3216" }.All(n => YG(n).Arcs.Count == 4 && YG(n).Silk.Any(s => s[0] == 0 && s[2] == 0 && s[1] < 0 && s[3] > 0)),
           "[6f] 칩 콘덴서 실크 = 둥근 외곽 + 가운데 선 (C0402~C3216)");
+    // v0.19.2 극성 표시: 1번 점은 몸체 안쪽, 다이오드 K·탄탈 + 쪽 굵은 선(3줄), 기호
+    {
+        int VLines(Footprint f, Func<double, bool> at) => f.Silk.Count(q => Math.Abs(q[0] - q[2]) < 1e-9 && Math.Abs(q[1] - q[3]) > 0.3 && at(q[0]));
+        double PadL(Footprint f) => f.Pads.Min(q => q.X - q.W / 2);
+        double PadR(Footprint f) => f.Pads.Max(q => q.X + q.W / 2);
+        bool HasPlus(Footprint f) => f.Silk.Any(h => Math.Abs(h[1] - h[3]) < 1e-9 && f.Silk.Any(v => Math.Abs(v[0] - v[2]) < 1e-9 && Math.Abs(v[0] - (h[0] + h[2]) / 2) < 0.003 && Math.Abs((v[1] + v[3]) / 2 - h[1]) < 0.003 && Math.Abs(Math.Abs(v[1] - v[3]) - Math.Abs(h[0] - h[2])) < 0.003));
+        var dio = new[] { "SOD123", "SOD323", "SMA", "SMB", "SMC", "LED2012" };
+        Check(dio.All(n => { var f = YG(n); return VLines(f, x => x > PadR(f)) >= 3 && VLines(f, x => x < PadL(f)) == 1 && f.Silk.Count(q => q[0] > PadL(f) && q[2] < PadR(f) && q[0] < 0 && q[2] > 0) >= 2; }),
+              "[6f] 다이오드 실크: K 쪽 굵은 선(3줄), A 쪽 가는 선, 패드 사이 ▶| 기호 (SOD123·SOD323·SMA·SMB·SMC·LED2012)");
+        var tt = new[] { "TT3216", "TT3528", "TT6032", "TT7343", "TT7361" };
+        Check(tt.All(n => { var f = YG(n); return VLines(f, x => x < PadL(f)) >= 3 && VLines(f, x => x > PadR(f)) == 1 && HasPlus(f); }),
+              "[6f] 탄탈 실크: + 쪽 굵은 선(3줄), - 쪽 가는 선, '+' 기호");
+        Check(new[] { "4PI", "5PI", "6.3PI", "8PI", "10PI" }.All(n => { var f = YG(n); double top = f.Silk.Min(q => Math.Min(q[1], q[3])); return HasPlus(f) && f.Silk.Where(q => Math.Abs(q[1] - q[3]) < 1e-9 && q[0] != q[2]).Any(q => q[1] > top + 0.1 && q[0] < 0); }),
+              "[6f] 전해 콘덴서 '+' 기호는 몸체 안쪽");
+        bool DotInside(Footprint f)
+        {
+            var d = f.Arcs.Where(a => a[2] <= 0.4 && a[4] >= 359).ToList();
+            double x1 = f.Silk.Min(q => Math.Min(q[0], q[2])), x2 = f.Silk.Max(q => Math.Max(q[0], q[2])), y1 = f.Silk.Min(q => Math.Min(q[1], q[3])), y2 = f.Silk.Max(q => Math.Max(q[1], q[3]));
+            return d.Count == 1 && d[0][0] > x1 && d[0][0] < x2 && d[0][1] > y1 && d[0][1] < y2;
+        }
+        Check(new[] { "SOIC8", "TSSOP16", "SO4", "SOIC8-EP", "SOT23-5", "SOT23-6", "SC70-5", "QFN24" }.All(n => DotInside(YG(n))), "[6f] 1번 핀 점은 몸체 실크 안쪽 (SOIC8·TSSOP16·SO4·SOT23-5·SC70-5·QFN24 …)");
+        Check(new[] { "R2012", "C2012", "R1608", "C1005", "L2012", "SOD123", "TT3216", "6.3PI" }.All(n => Gerber.Pin1Spot(YG(n)) == null) && Gerber.Pin1Spot(YG("SOIC8")) == null && Gerber.Pin1Spot(YG("SOT23")) is { } s23
+              && YG("R2012").Arcs.All(a => a[2] > 0.4), "[6f] 방향 없는 2단자(R·C·L)는 1번 점 없음, 점이 있는 풋프린트는 Gerber 가 또 찍지 않음, SOT23 은 안쪽에 찍음");
+    }
     FootprintLibrary.Current = ySave;
 }
 

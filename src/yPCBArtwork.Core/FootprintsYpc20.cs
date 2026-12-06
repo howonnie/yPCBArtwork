@@ -34,9 +34,11 @@ public static class Ypc20Footprints
     static void Rect(Footprint fp, double x1, double y1, double x2, double y2) => fp.Silk.AddRange(FootprintLibrary.SilkRect(R(x1), R(y1), R(x2), R(y2)));
     static void Line(Footprint fp, double x1, double y1, double x2, double y2) => fp.Silk.Add(new[] { R(x1), R(y1), R(x2), R(y2) });
     static void Dot(Footprint fp, double x, double y, double r = 0.15) => fp.Arcs.Add(new[] { R(x), R(y), r, 0, 360 });
+    /// <summary>1번 핀 점을 몸체 실크 안쪽 1번 패드 가까이에 (v0.19.2 — 예전엔 외곽 밖)</summary>
+    static void InnerDot(Footprint fp, double r = 0.15) { if (FootprintLibrary.InnerPin1Spot(fp, r) is { } p) Dot(fp, p.X, p.Y, r); }
 
     // ---------- 2단자 칩 ----------
-    /// <summary>칩 2단자: 패드 len(x) × w(y), 중심 간격 pitch. style 0 = 사각형, 1 = 위·아래 선(콘덴서), 2 = 사각형 + 2번 쪽 막대(다이오드 K), 3 = 사각형 + 1번 쪽 두 줄(탄탈 +)</summary>
+    /// <summary>칩 2단자: 패드 len(x) × w(y), 중심 간격 pitch. style 0 = 사각형, 1 = 콘덴서(둥근 외곽 + 가운데 선), 2 = 다이오드(K 쪽 굵은 선 + ▶| 기호), 3 = 탄탈(+ 쪽 굵은 선 + '+' 기호)</summary>
     static Footprint Chip(string name, double len, double w, double pitch, int style, double bodyW = 0)
     {
         var fp = new Footprint { Name = name };
@@ -44,9 +46,9 @@ public static class Ypc20Footprints
         fp.Pads.Add(S("2", pitch / 2, 0, len, w));
         double sx = pitch / 2 + len / 2 + 0.25, sy = Math.Max(w, bodyW) / 2 + 0.25;
         if (style == 1) { FootprintLibrary.CapSilk(fp, R(sx), R(sy)); FootprintLibrary.UpdateCourtyard(fp); return fp; }   // 콘덴서: 둥근 외곽 + 가운데 선 (ClipSilk 안 함 — 패드 밖)
+        if (style == 2) { FootprintLibrary.DiodeSilk(fp, R(sx), R(sy)); return Done(fp); }   // 다이오드: K 쪽 굵은 선 + 가운데 ▶| 기호
+        if (style == 3) { FootprintLibrary.TantalSilk(fp, R(sx), R(sy)); return Done(fp); }  // 탄탈: + 쪽 굵은 선 + '+' 기호
         Rect(fp, -sx, -sy, sx, sy);
-        if (style == 2) { Line(fp, sx + 0.2, -sy, sx + 0.2, sy); Line(fp, sx + 0.35, -sy, sx + 0.35, sy); }   // K(2번) 쪽 막대, 패드 밖
-        if (style == 3) { Line(fp, -sx - 0.2, -sy, -sx - 0.2, sy); Line(fp, -sx - 0.35, -sy, -sx - 0.35, sy); }
         return Done(fp);
     }
 
@@ -61,7 +63,7 @@ public static class Ypc20Footprints
         double inner = span / 2 - len / 2 - 0.2;
         double hx = Math.Min(bx / 2, inner), hy = Math.Max(by / 2, -y0 + w / 2 + 0.3);
         Rect(fp, -hx, -hy, hx, hy);
-        Dot(fp, -span / 2 - len / 2 - 0.4, y0);
+        InnerDot(fp);
         return Done(fp);
     }
 
@@ -81,7 +83,7 @@ public static class Ypc20Footprints
             double ex = o + w / 2 + 0.3;   // 패드 줄 끝에서 떨어진 모서리 괄호
             foreach (var y in new[] { -h, h }) { Line(fp, -h, y, -ex, y); Line(fp, ex, y, h, y); }
             foreach (var x in new[] { -h, h }) { Line(fp, x, -h, x, -ex); Line(fp, x, ex, x, h); }
-            Dot(fp, -c - len / 2 - 0.35, -o);
+            InnerDot(fp);
         }
         else
         {
@@ -152,16 +154,16 @@ public static class Ypc20Footprints
             // SOT23-5 (U13 STMPS2151) / SOT23-6 (D10 ESDA6V1BC6): 패드 0.5 × 2.0, 핀 간격 0.95, 열 간격 3.2
             var s5 = new Footprint { Name = "SOT23-5" };
             s5.Pads.AddRange(new[] { S("1", -0.95, 1.6, 0.5, 2.0, PadShape.Oval), S("2", 0, 1.6, 0.5, 2.0, PadShape.Oval), S("3", 0.95, 1.6, 0.5, 2.0, PadShape.Oval), S("4", 0.95, -1.6, 0.5, 2.0, PadShape.Oval), S("5", -0.95, -1.6, 0.5, 2.0, PadShape.Oval) });
-            Rect(s5, -1.55, -0.45, 1.55, 0.45); Dot(s5, -1.55, 1.6);
+            Rect(s5, -1.55, -0.45, 1.55, 0.45); InnerDot(s5, 0.12);
             L.Add(Done(s5));
             var s6 = new Footprint { Name = "SOT23-6" };
             s6.Pads.AddRange(new[] { S("1", -0.95, 1.6, 0.5, 2.0, PadShape.Oval), S("2", 0, 1.6, 0.5, 2.0, PadShape.Oval), S("3", 0.95, 1.6, 0.5, 2.0, PadShape.Oval), S("4", 0.95, -1.6, 0.5, 2.0, PadShape.Oval), S("5", 0, -1.6, 0.5, 2.0, PadShape.Oval), S("6", -0.95, -1.6, 0.5, 2.0, PadShape.Oval) });
-            Rect(s6, -1.55, -0.45, 1.55, 0.45); Dot(s6, -1.55, 1.6);
+            Rect(s6, -1.55, -0.45, 1.55, 0.45); InnerDot(s6, 0.12);
             L.Add(Done(s6));
             // SC70-5 (U29 74HC1G14): 패드 1.778 × 0.356, 핀 간격 0.65, 열 간격 2.7. 1~3 왼쪽 위→아래, 4 오른쪽 아래, 5 오른쪽 위
             var sc = new Footprint { Name = "SC70-5" };
             sc.Pads.AddRange(new[] { S("1", -1.35, -0.65, 1.778, 0.356, PadShape.Oval), S("2", -1.35, 0, 1.778, 0.356, PadShape.Oval), S("3", -1.35, 0.65, 1.778, 0.356, PadShape.Oval), S("4", 1.35, 0.65, 1.778, 0.356, PadShape.Oval), S("5", 1.35, -0.65, 1.778, 0.356, PadShape.Oval) });
-            Rect(sc, -0.25, -1.1, 0.25, 1.1); Dot(sc, -2.6, -1.1);
+            Rect(sc, -0.25, -1.1, 0.25, 1.1); InnerDot(sc, 0.08);
             L.Add(Done(sc)); Alias(sc, "SOT353");
             // SOT223 (U6 LM1117S): 다리 1.5 × 2.1 (둥근 끝), 간격 2.3, 탭 3.8 × 2.0, 열 간격 6.3
             var t = new Footprint { Name = "SOT223" };
@@ -470,5 +472,45 @@ public static class Ypc20Footprints
         "202C1B76F65F6544", // C1206 v0.19.0
         "95C852E4998C09F1", // C2012 v0.19.0
         "C0E2D0E0B5CD6B26", // C3216 v0.19.0
+        // v0.19.2: 1번 핀 점을 몸체 안쪽으로, 다이오드 기호·K 굵은 선, 탄탈 + 굵은 선·+ 기호, 전해 + 안쪽 (v0.19.1 까지의 모양)
+        "833BCC3B61B2B452", // 10PI v0.19.1
+        "F0459ABCF65113E8", // 4PI v0.19.1
+        "62B64BA7A379BFB8", // 5PI v0.19.1
+        "A747AD882A5A8164", // 6.3PI v0.19.1
+        "C4631B641624C1DE", // 8PI v0.19.1
+        "5AA534C1B8593F38", // HTSSOP16 v0.19.1
+        "21F8A0CA1D9E0220", // LED0805 v0.19.1
+        "763CF4892FDF002E", // LED2012 v0.19.1
+        "09F32C71F5450395", // QFN16 v0.19.1
+        "5312EC22EAD5A43B", // QFN20 v0.19.1
+        "D5D364520C32BB3C", // QFN24 v0.19.1
+        "99736F9D6716B4B4", // QFN32 v0.19.1
+        "3299BAD61DB5ADDF", // QFN48 v0.19.1
+        "9C39759197E3BD79", // SC70-5 v0.19.1
+        "3F8D85ABA20B67C4", // SMA v0.19.1
+        "0CF333FEF70DAFBA", // SMB v0.19.1
+        "87FE87B3E30299F7", // SMC v0.19.1
+        "5EC070D99D3F009D", // SO-8 v0.19.1
+        "85553EEEC4CE8FE3", // SO16 v0.19.1
+        "B90FA844C352ABC6", // SO4 v0.19.1
+        "8E29C6E48699B541", // SO8 v0.19.1
+        "FDA8C0F547295D43", // SOD123 v0.19.1
+        "9A772CFB28B1D58F", // SOD323 v0.19.1
+        "A3BC4E65950EA6A9", // SOIC16 v0.19.1
+        "C25F540C59901063", // SOIC8 v0.19.1
+        "2F3E7A0EE7453853", // SOIC8-EP v0.19.1
+        "154D412E3F20F2EA", // SOP16 v0.19.1
+        "0BBA58443217131B", // SOP4 v0.19.1
+        "72A6BFC85BC7220E", // SOP8 v0.19.1
+        "76D43A6106784406", // SOT23-5 v0.19.1
+        "CD9B74BDAA766DE5", // SOT23-6 v0.19.1
+        "F62FA389D1D46E37", // SOT353 v0.19.1
+        "4B4DCBE6FDB2A361", // TSSOP16 v0.19.1
+        "682FDEFD580401CE", // TSSOP20 v0.19.1
+        "7E35A7B68D9DF5EC", // TT3216 v0.19.1
+        "BF6EFDB43BB3B729", // TT3528 v0.19.1
+        "E34E5FA19BF064E8", // TT6032 v0.19.1
+        "EEA5CB91C1E2A4AE", // TT7343 v0.19.1
+        "CBC3F5C49BCA02E8", // TT7361 v0.19.1
     };
 }

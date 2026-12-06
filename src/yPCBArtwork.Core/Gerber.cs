@@ -132,9 +132,17 @@ public static class Gerber
 
     /// <summary>실크 도형 (부품 외곽선, 1번 핀 점, 부품 번호 글자). Gerber 출력과 인쇄가 같이 씀</summary>
     /// <param name="side">0 = TOP 실크 (TOP 부품 + 실크 글자), 1 = BOTTOM 실크 (BOTTOM 부품), -1 = 모두</param>
+    /// <summary>Gerber 가 찍는 1번 핀 점 위치 (풋프린트 좌표). 찍지 않으면 null</summary>
+    public static (double X, double Y)? Pin1Spot(Footprint fp)
+    {
+        if (fp.Pads.Count <= 2 || FootprintLibrary.HasPin1Mark(fp)) return null;
+        return FootprintLibrary.InnerPin1Spot(fp, 0.2);
+    }
+
     public static void Silk(Board board, Action<double, double, double, double, double> line, Action<double, double, double> dot, int side = 0)
     {
         const double w = 0.15;
+        var spots = new Dictionary<Footprint, (double X, double Y)?>(ReferenceEqualityComparer.Instance);   // 같은 풋프린트는 한 번만 계산
         foreach (var c in board.Components)
         {
             if (side >= 0 && c.Bottom != (side == 1)) continue;
@@ -144,13 +152,14 @@ public static class Gerber
                 line(c.X + ax, c.Y + ay, c.X + bx, c.Y + by, w);
             }
             if (c.Fp.Pads.Count == 0) continue;
-            // 1번 핀 표시 (패드 하나짜리 고정홀은 생략)
-            var cy = Board.Courtyard(c);
-            if (c.Fp.Pads.Count > 1) {
-            var p1 = board.PadWorld(board.Components.IndexOf(c), 0);
-            double mx = p1.X < c.X - 1e-6 ? cy.X1 - 0.3 : (p1.X > c.X + 1e-6 ? cy.X2 + 0.3 : p1.X);
-            double my = Math.Abs(p1.X - c.X) < 1e-6 ? (p1.Y < c.Y ? cy.Y1 - 0.3 : cy.Y2 + 0.3) : p1.Y;
-            dot(mx, my, 0.4); }
+            // 1번 핀 표시: 실크 외곽 안쪽, 1번 패드 가까이 (v0.19.2 — 예전엔 외곽 밖이라 이웃 실크와 겹침).
+            // 2단자(극성은 다이오드 기호·+ 표시로), 이미 점이 있는 풋프린트, 안쪽에 자리가 없는 풋프린트는 생략
+            if (!spots.TryGetValue(c.Fp, out var spot)) spots[c.Fp] = spot = Pin1Spot(c.Fp);
+            if (spot is { } sp)
+            {
+                var (dx, dy) = Board.Xf(c, sp.X, sp.Y);
+                dot(c.X + dx, c.Y + dy, 0.4);
+            }
             foreach (var l in RefText.Segments(c)) line(l[0], l[1], l[2], l[3], w);
         }
         // 실크 글자 (글자마다 TOP / BOTTOM)

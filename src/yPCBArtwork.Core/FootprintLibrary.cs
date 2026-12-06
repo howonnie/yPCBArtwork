@@ -297,6 +297,113 @@ public class FootprintLibrary
         }
     }
 
+    // ---------- 극성 표시 (v0.19.2) ----------
+    //  실크 선에는 굵기가 없으므로(Gerber 0.15mm) 굵은 선은 0.1mm 간격 평행선 3줄 = 약 0.35mm 막대로 그림
+    const double ThickStep = 0.1;
+
+    static double Rd(double v) => Math.Round(v, 3);
+
+    /// <summary>굵은 세로선: x 에서 dir 쪽(+1 오른쪽 / -1 왼쪽)으로 3줄</summary>
+    public static void ThickVLine(Footprint fp, double x, double y1, double y2, int dir)
+    {
+        for (int i = 0; i < 3; i++) fp.Silk.Add(new[] { Rd(x + dir * i * ThickStep), Rd(y1), Rd(x + dir * i * ThickStep), Rd(y2) });
+    }
+
+    /// <summary>+ 기호 (가로·세로 선, 반 길이 s)</summary>
+    public static void PlusSign(Footprint fp, double x, double y, double s)
+    {
+        fp.Silk.Add(new[] { Rd(x - s), Rd(y), Rd(x + s), Rd(y) });
+        fp.Silk.Add(new[] { Rd(x), Rd(y - s), Rd(x), Rd(y + s) });
+    }
+
+    /// <summary>2단자 패드(1 = 왼쪽, 2 = 오른쪽) 사이의 빈 폭 절반 (패드 안쪽 끝까지 거리)</summary>
+    static double InnerHalfGap(Footprint fp)
+    {
+        var pads = fp.Pads.OrderBy(p => p.X).ToList();
+        if (pads.Count < 2) return 0;
+        return Math.Min(-(pads[0].X + pads[0].W / 2), pads[^1].X - pads[^1].W / 2);
+    }
+
+    /// <summary>
+    /// 다이오드 실크 (SOD123·SOD323·SMA·SMB·SMC·LED 칩): 1번 = A(왼쪽), 2번 = K(오른쪽).
+    /// 외곽 사각형 — K 쪽 세로선은 굵게, A 쪽은 가는 선. 두 패드 사이에 다이오드 기호(▶|, 막대도 굵게).
+    /// sx, sy = 외곽 반폭·반높이. 패드와 0.2mm 이상 떨어지지 않는 선은 잘라 냄
+    /// </summary>
+    public static void DiodeSilk(Footprint fp, double sx, double sy)
+    {
+        fp.Silk.Add(new[] { Rd(-sx), Rd(-sy), Rd(sx), Rd(-sy) });
+        fp.Silk.Add(new[] { Rd(-sx), Rd(sy), Rd(sx), Rd(sy) });
+        fp.Silk.Add(new[] { Rd(-sx), Rd(-sy), Rd(-sx), Rd(sy) });   // A 쪽: 가는 선
+        ThickVLine(fp, sx, -sy, sy, +1);                            // K 쪽: 굵은 선 (바깥으로 두께)
+        double g = InnerHalfGap(fp) - 0.25;                         // 기호를 넣을 수 있는 반폭
+        double a = Math.Min(g, 0.8), b = Math.Min(sy - 0.25, a * 1.1);
+        if (a < 0.25 || b < 0.2) return;
+        a = Rd(a); b = Rd(b);
+        // ▶ (A → K) + 막대
+        fp.Silk.Add(new[] { -a, -b, -a, b });
+        fp.Silk.Add(new[] { -a, -b, a, 0 });
+        fp.Silk.Add(new[] { -a, b, a, 0 });
+        fp.Silk.Add(new[] { a, -b, a, b });
+        fp.Silk.Add(new[] { Rd(a - 0.08), Rd(-b), Rd(a - 0.08), Rd(b) });
+    }
+
+    /// <summary>
+    /// 탄탈 콘덴서 실크: 1번 = +(왼쪽). 외곽 사각형 — + 쪽 세로선은 굵게, - 쪽은 가는 선, 두 패드 사이 + 쪽에 + 기호
+    /// (패드 사이가 좁으면 + 기호는 1번 패드 위 외곽 밖)
+    /// </summary>
+    public static void TantalSilk(Footprint fp, double sx, double sy)
+    {
+        fp.Silk.Add(new[] { Rd(-sx), Rd(-sy), Rd(sx), Rd(-sy) });
+        fp.Silk.Add(new[] { Rd(-sx), Rd(sy), Rd(sx), Rd(sy) });
+        fp.Silk.Add(new[] { Rd(sx), Rd(-sy), Rd(sx), Rd(sy) });     // - 쪽: 가는 선
+        ThickVLine(fp, -sx, -sy, sy, -1);                           // + 쪽: 굵은 선 (바깥으로 두께)
+        double g = InnerHalfGap(fp), s = Math.Min(0.35, (g - 0.25) / 2);
+        if (s >= 0.15) PlusSign(fp, -g + 0.25 + s, 0, s);
+        else
+        {
+            var p1 = fp.Pads.OrderBy(p => p.X).First();
+            PlusSign(fp, p1.X, -sy - 0.6, 0.35);
+        }
+    }
+
+    /// <summary>
+    /// 1번 핀 점을 놓을 자리: 실크 외곽(사각 범위) 안쪽에서 1번 패드에 가장 가까운 곳 (패드·실크 선과 겹치지 않게).
+    /// 실크가 없거나 자리가 없으면 null. r = 점 반지름
+    /// </summary>
+    public static (double X, double Y)? InnerPin1Spot(Footprint fp, double r)
+    {
+        var lines = fp.SilkLines().ToList();
+        if (lines.Count == 0 || fp.Pads.Count == 0) return null;
+        double x1 = lines.Min(l => Math.Min(l[0], l[2])), x2 = lines.Max(l => Math.Max(l[0], l[2]));
+        double y1 = lines.Min(l => Math.Min(l[1], l[3])), y2 = lines.Max(l => Math.Max(l[1], l[3]));
+        var pw = fp.Pads.Select(q => new PadWorld { X = q.X, Y = q.Y, W = q.W, H = q.H, Shape = q.Shape }).ToList();
+        var p1 = fp.Pads[0];
+        double m = r + 0.15, st = Math.Max(0.05, Math.Max(x2 - x1, y2 - y1) / 200);
+        var pts = new List<(double x, double y, double d)>();
+        for (double x = x1 + m; x <= x2 - m + 1e-9; x += st)
+            for (double y = y1 + m; y <= y2 - m + 1e-9; y += st)
+                pts.Add((x, y, (x - p1.X) * (x - p1.X) + (y - p1.Y) * (y - p1.Y)));
+        foreach (var (x, y, _) in pts.OrderBy(t => t.d))
+        {
+            if (pw.Any(p => Geom.PadSegDist(p, x, y, x, y) < r + 0.2)) continue;
+            if (lines.Any(l => SegPtDist(l, x, y) < r + 0.15)) continue;
+            return (Rd(x), Rd(y));
+        }
+        return null;
+    }
+
+    static double SegPtDist(double[] l, double x, double y)
+    {
+        double dx = l[2] - l[0], dy = l[3] - l[1], len2 = dx * dx + dy * dy;
+        double t = len2 < 1e-12 ? 0 : Math.Clamp(((x - l[0]) * dx + (y - l[1]) * dy) / len2, 0, 1);
+        double px = l[0] + t * dx - x, py = l[1] + t * dy - y;
+        return Math.Sqrt(px * px + py * py);
+    }
+
+    /// <summary>풋프린트에 이미 1번 핀 점(작은 원)이나 극성 표시가 있는지 — 있으면 Gerber 에서 따로 점을 찍지 않음</summary>
+    public static bool HasPin1Mark(Footprint fp) =>
+        (fp.Arcs ?? new()).Any(a => a[2] <= 0.4 && Math.Abs(a[4]) >= 359);
+
     /// <summary>원 실크 → 선분 (Gerber/화면 모두 선으로 처리)</summary>
     public static IEnumerable<double[]> SilkCircle(double cx, double cy, double r, int seg = 32)
     {
