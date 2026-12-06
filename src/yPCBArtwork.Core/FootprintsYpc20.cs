@@ -43,8 +43,8 @@ public static class Ypc20Footprints
         fp.Pads.Add(S("1", -pitch / 2, 0, len, w));
         fp.Pads.Add(S("2", pitch / 2, 0, len, w));
         double sx = pitch / 2 + len / 2 + 0.25, sy = Math.Max(w, bodyW) / 2 + 0.25;
-        if (style == 1) { Line(fp, -sx, -sy, sx, -sy); Line(fp, -sx, sy, sx, sy); }
-        else Rect(fp, -sx, -sy, sx, sy);
+        if (style == 1) { FootprintLibrary.CapSilk(fp, R(sx), R(sy)); FootprintLibrary.UpdateCourtyard(fp); return fp; }   // 콘덴서: 둥근 외곽 + 가운데 선 (ClipSilk 안 함 — 패드 밖)
+        Rect(fp, -sx, -sy, sx, sy);
         if (style == 2) { Line(fp, sx + 0.2, -sy, sx + 0.2, sy); Line(fp, sx + 0.35, -sy, sx + 0.35, sy); }   // K(2번) 쪽 막대, 패드 밖
         if (style == 3) { Line(fp, -sx - 0.2, -sy, -sx - 0.2, sy); Line(fp, -sx - 0.35, -sy, -sx - 0.35, sy); }
         return Done(fp);
@@ -461,5 +461,14 @@ public static class Ypc20Footprints
         "92F4EC4F75C5470C", // TSSOP20
         "B07FA6ED0A5C3E0F", // TT3216
         "B08492F92E4E54BC", // TT3528
+        // v0.19.1: 콘덴서 실크를 둥근 외곽 + 가운데 선으로 (v0.18.0 / v0.19.0 의 콘덴서 모양)
+        "7174185A97BABD2D", // C0402
+        "A07E428AC484623A", // C0603
+        "ED7E9DE686D0AD95", // C1005
+        "A95D1F1157995A49", // C1608
+        "2F53B6FF21235D8D", // C0805 v0.19.0
+        "202C1B76F65F6544", // C1206 v0.19.0
+        "95C852E4998C09F1", // C2012 v0.19.0
+        "C0E2D0E0B5CD6B26", // C3216 v0.19.0
     };
 }

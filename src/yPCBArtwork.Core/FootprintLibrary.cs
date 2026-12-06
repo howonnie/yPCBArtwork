@@ -279,6 +279,24 @@ public class FootprintLibrary
         return (lines, arcs);
     }
 
+    /// <summary>
+    /// 칩 콘덴서 실크 (YPC20A 보드의 C 실크 모양): 모서리를 둥글린 외곽 + 두 패드 사이 가운데 세로선.
+    /// sx, sy = 외곽 반폭·반높이. 가운데 선은 패드 높이만큼 (패드에서 0.2mm 이상 떨어지게 패드 사이가 좁으면 뺌)
+    /// </summary>
+    public static void CapSilk(Footprint fp, double sx, double sy)
+    {
+        double r = Math.Round(Math.Min(0.4, sy * 0.6), 3);
+        var (lines, arcs) = SilkRoundRect(-sx, -sy, sx, sy, r);
+        fp.Silk.AddRange(lines); fp.Arcs.AddRange(arcs);
+        var pads = fp.Pads.Where(p => p.Smd).ToList();
+        if (pads.Count == 2)
+        {
+            double gap = Math.Abs(pads[1].X - pads[0].X) - (pads[0].W + pads[1].W) / 2;
+            double h = Math.Round(Math.Max(pads[0].H, pads[1].H) / 2, 3);
+            if (gap >= 0.4) fp.Silk.Add(new[] { 0, -h, 0, h });
+        }
+    }
+
     /// <summary>원 실크 → 선분 (Gerber/화면 모두 선으로 처리)</summary>
     public static IEnumerable<double[]> SilkCircle(double cx, double cy, double r, int seg = 32)
     {
@@ -328,7 +346,7 @@ public class FootprintLibrary
         };
         // 실크는 패드에서 0.25mm 이상 떨어지게 (실크가 패드 위에 인쇄되지 않도록)
         double sx = Math.Round(sp / 2 + pw / 2 + 0.25, 2), sy = Math.Round(Math.Max(ph / 2, d[4] / 2) + 0.25, 2);
-        if (cap) fp.Silk.AddRange(new[] { new[] { -sx, -sy, sx, -sy }, new[] { -sx, sy, sx, sy } });
+        if (cap) CapSilk(fp, sx, sy);
         else fp.Silk.AddRange(SilkRect(-sx, -sy, sx, sy));
         UpdateCourtyard(fp);
         return fp;
