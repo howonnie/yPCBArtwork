@@ -309,7 +309,7 @@ var r2012 = FootprintLibrary.Template("칩 저항 2012");
 var c2012 = FootprintLibrary.Template("세라믹 콘덴서 2012");
 Check(r2012.Name == "R2012" && r2012.Pads.Count == 2 && r2012.Pads.All(q => q.Smd) && Math.Abs(r2012.Pads[1].X - r2012.Pads[0].X - 2.032) < 1e-9 && r2012.Silk.Count == 4,
       "템플릿: 칩 저항 2012 (YPC20A 거버 기준 패드 1.016×1.27mm, 중심간격 2.032mm, 사각형 실크)");
-Check(c2012.Name == "C2012" && c2012.Silk.Count == 2 && c2012.Silk.All(s => Math.Abs(s[1] - s[3]) < 1e-9), "템플릿: 세라믹 콘덴서 2012 (위/아래 가로선 실크)");
+Check(c2012.Name == "C2012" && c2012.Arcs.Count == 4 && c2012.Silk.Count == 5 && c2012.Silk.Any(s => s[0] == 0 && s[2] == 0), "템플릿: 세라믹 콘덴서 2012 (둥근 외곽 + 가운데 세로선 실크)");
 bool silkOffPads = new[] { r2012, c2012 }.All(f => f.Silk.All(s => f.Pads.All(q =>
     Geom.PadSegDist(new PadWorld { X = q.X, Y = q.Y, W = q.W, H = q.H, Shape = q.Shape }, s[0], s[1], s[2], s[3]) >= 0.2)));
 Check(silkOffPads, "템플릿 실크가 패드에서 0.2mm 이상 떨어짐");
@@ -320,21 +320,21 @@ FootprintLibrary.UpdateCourtyard(myFp);
 var libPath = Path.Combine(Path.GetTempPath(), "ypcb_selftest.ypfl");
 var lib0 = new FootprintLibrary(); lib0.Put(r2012); lib0.Put(myFp); lib0.Save(libPath);
 var lib1 = FootprintLibrary.Load(libPath);
-Check(lib1.Items.Count == 2 && lib1.Find("mycap2012")?.Pads[0].W == 1.2 && lib1.Find("MYCAP2012")!.Silk.Count == 10, "라이브러리 저장/불러오기 왕복 (이름 대소문자 무시)");
+Check(lib1.Items.Count == 2 && lib1.Find("mycap2012")?.Pads[0].W == 1.2 && lib1.Find("MYCAP2012")!.Silk.Count == 13, "라이브러리 저장/불러오기 왕복 (이름 대소문자 무시)");
 var savedLib = FootprintLibrary.Current;
 FootprintLibrary.Current = lib1;
 try
 {
     var fpm = Footprints.Make("MYCAP2012", 2);
     fpm.Pads[0].W = 9;   // 사본이어야 함
-    Check(lib1.Find("MYCAP2012")!.Pads[0].W == 1.2 && Footprints.Make("MyCap2012", 2).Silk.Count == 10, "Footprints.Make 가 라이브러리 풋프린트의 사본을 돌려줌");
+    Check(lib1.Find("MYCAP2012")!.Pads[0].W == 1.2 && Footprints.Make("MyCap2012", 2).Silk.Count == 13, "Footprints.Make 가 라이브러리 풋프린트의 사본을 돌려줌");
     var lb = Board.Create(nl);
     int ci1 = lb.Components.FindIndex(c => c.Fp.Pads.Count == 2);
     var oldNets = lb.Components[ci1].PadNet.OrderBy(x => x).ToArray();
     lb.ChangeFootprint(ci1, "MYCAP2012");
-    Check(lb.Components[ci1].Fp.Silk.Count == 10 && lb.Components[ci1].PadNet.OrderBy(x => x).SequenceEqual(oldNets), "부품에 라이브러리 풋프린트 적용 후 넷 유지");
+    Check(lb.Components[ci1].Fp.Silk.Count == 13 && lb.Components[ci1].PadNet.OrderBy(x => x).SequenceEqual(oldNets), "부품에 라이브러리 풋프린트 적용 후 넷 유지");
     var lb2 = Board.Deserialize(lb.Serialize());
-    Check(lb2.Components[ci1].Fp.Name == "MYCAP2012" && lb2.Components[ci1].Fp.Silk.Count == 10, "프로젝트 파일에 풋프린트 모양이 함께 저장됨");
+    Check(lb2.Components[ci1].Fp.Name == "MYCAP2012" && lb2.Components[ci1].Fp.Silk.Count == 13, "프로젝트 파일에 풋프린트 모양이 함께 저장됨");
 }
 finally { FootprintLibrary.Current = savedLib; }
 // 외부 라이브러리: 내 라이브러리에 없는 이름만 외부에서, 같은 이름은 내 것이 우선
@@ -1287,6 +1287,8 @@ Console.WriteLine("\n[6a~6f] v0.18.0 일반 PCB 기능 (티어드롭·페이스�
     var yMine = FootprintLibrary.Clone(yUp.Find("SOIC8")!); yMine.Pads[0].W = 2.5; yUp.Put(yMine);
     int yN = yUp.UpgradeStandard();
     Check(yN == 0 && yUp.Find("SOIC8")!.Pads[0].W == 2.5, "[6f] 직접 고친 풋프린트는 바꾸지 않음");
+    Check(new[] { "C0402", "C0603", "C0805", "C1005", "C1206", "C1608", "C2012", "C3216" }.All(n => YG(n).Arcs.Count == 4 && YG(n).Silk.Any(s => s[0] == 0 && s[2] == 0 && s[1] < 0 && s[3] > 0)),
+          "[6f] 칩 콘덴서 실크 = 둥근 외곽 + 가운데 선 (C0402~C3216)");
     FootprintLibrary.Current = ySave;
 }
 
