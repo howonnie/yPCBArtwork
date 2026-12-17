@@ -1,4 +1,4 @@
-// STM32 LAN I/O 보드 PCB 생성 (yPCBArtwork Core: EDIF → 배치 → 자동배선 → .ypcb)
+// STM32 USB I/O 보드 PCB 생성 (yPCBArtwork Core: EDIF → 배치 → 자동배선 → .ypcb)
 using YPcb.Core;
 
 string edf = args[0], outPath = args[1], partsLib = args[2];
@@ -15,15 +15,15 @@ var nl = Edif.Parse(Edif.ReadFile(edf));
 foreach (var w in nl.Warnings) Console.WriteLine("EDIF ⚠ " + w);
 var rules = new Rules
 {
-    PowerNets = "GND,+5V,3.3V,AVDD,PWR_IN,PWR_F,RL1_COM,RL1_NO,RL1_NC,RL2_COM,RL2_NO,RL2_NC,RL3_COM,RL3_NO,RL3_NC",
+    PowerNets = "GND,+5V,3.3V,USB_VBUS,PWR_IN,PWR_F,RL1_COM,RL1_NO,RL1_NC,RL2_COM,RL2_NO,RL2_NC,RL3_COM,RL3_NO,RL3_NC",
     PourNets = "GND:B",
     PlaceEffort = effort,
     PlaceTrials = 4,
     CornerRadius = 2,
-    Iterations = 8, Passes = 10, ViaCost = 18,
+    Iterations = 8, Passes = 10, ViaCost = 18, Grid = 0.127,
 };
 var b = Board.Create(nl, rules);
-b.Name = "STM32_LAN_IO";
+b.Name = "STM32_USB_IO";
 foreach (var w in b.Warnings) Console.WriteLine("BOARD ⚠ " + w);
 Console.WriteLine("풋프린트: " + string.Join(", ", b.Components.GroupBy(c => c.FpName).Select(g => $"{g.Key}×{g.Count()}")));
 foreach (var c in b.Components.Where(c => c.FpGuessed)) Console.WriteLine($"  추정 풋프린트 {c.Ref} → {c.FpName}");
@@ -35,10 +35,12 @@ void Fix(string r, double x, double y, int rot)
     var c = b.Components.First(c => c.Ref == r);
     c.X = x; c.Y = y; c.Rot = rot; c.Locked = true;
 }
-// 아래 변: 전원, RS232, LAN (커넥터 앞면이 보드 밖(아래)을 향함)
+// 아래 변: 전원, RS232, USB-C (커넥터 앞면이 보드 밖(아래)을 향함)
 Fix("J1", 22, 90, 0);
 Fix("J9", 60, 93, 0);
-Fix("J3", 104, 88, 0);
+Fix("J3", 104, 95.6, 0);
+Fix("U3", 104, 86, 0);     // USB ESD: 커넥터 바로 옆
+Fix("D3", 116, 93, 0);     // USB VBUS OR 다이오드: 커넥터 옆
 // 위 변: 입력 단자대, 릴레이 출력 단자대
 Fix("J4", 20, 5, 180);
 Fix("J5", 38, 5, 180);
@@ -79,16 +81,19 @@ static class Custom
 
     public static IEnumerable<Footprint> All()
     {
-        // Hanrun HR911105A (KiCad RJ45_Hanrun_HR911105A_Horizontal 패드 좌표). 앞면(플러그 입구) = +y
-        var rj = new List<PadDef>
+        // USB-C 16핀 Korean Hroparts TYPE-C-31-M-12 (KiCad USB_C_Receptacle_HRO_TYPE-C-31-M-12). 앞면(플러그 입구) = +y
+        // 16핀 제품: GND/VBUS 패드는 A·B 공용 (A1=B12, A4=B9, A9=B4, A12=B1) → 패드 하나에 A 이름. 실드 다리는 타원 패드(슬롯 구멍)
+        PadDef Sm(string n, double x, double w) => new() { Name = n, X = x, Y = -4.045, W = w, H = 1.45, Shape = PadShape.Rect, Smd = true };
+        PadDef Sh(string n, double x, double y, double h) => new() { Name = n, X = x, Y = y, W = 1.0, H = h, Drill = 0.6, Shape = PadShape.Oval };
+        var usb = new List<PadDef>
         {
-            Th("1", 0, 0, 1.5, 0.89, true), Th("2", 1.26, -2.54, 1.5, 0.89), Th("3", 2.54, 0, 1.5, 0.89), Th("4", 3.8, -2.54, 1.5, 0.89),
-            Th("5", 5.08, 0, 1.5, 0.89), Th("6", 6.34, -2.54, 1.5, 0.89), Th("7", 7.62, 0, 1.5, 0.89), Th("8", 8.88, -2.54, 1.5, 0.89),
-            Th("9", -2.185, 11.26, 1.5, 1.02), Th("10", 0.355, 11.26, 1.5, 1.02), Th("11", 8.525, 11.26, 1.5, 1.02), Th("12", 11.065, 11.26, 1.5, 1.02),
-            Th("13", -3.305, 3.31, 2.5, 1.63), Th("14", 12.185, 3.31, 2.5, 1.63),
-            Th("H1", -1.275, 6.36, 3.25, 3.25), Th("H2", 10.155, 6.36, 3.25, 3.25),
+            Sm("A1", -3.25, 0.6), Sm("A4", -2.45, 0.6), Sm("B8", -1.75, 0.3), Sm("A5", -1.25, 0.3), Sm("B7", -0.75, 0.3), Sm("A6", -0.25, 0.3),
+            Sm("A7", 0.25, 0.3), Sm("B6", 0.75, 0.3), Sm("A8", 1.25, 0.3), Sm("B5", 1.75, 0.3), Sm("A9", 2.45, 0.6), Sm("A12", 3.25, 0.6),
+            Sh("S1", -4.32, -3.13, 2.1), Sh("S2", 4.32, -3.13, 2.1), Sh("S3", -4.32, 1.05, 1.6), Sh("S4", 4.32, 1.05, 1.6),
+            new() { Name = "H1", X = -2.89, Y = -2.6, W = 0.65, H = 0.65, Drill = 0.65, Shape = PadShape.Circle },
+            new() { Name = "H2", X = 2.89, Y = -2.6, W = 0.65, H = 0.65, Drill = 0.65, Shape = PadShape.Circle },
         };
-        yield return Make("HR911105A", rj, -3.58, -4.04, 12.46, 17.26, 4.44, 6.61);
+        yield return Make("USBC_16P", usb, -4.47, -3.65, 4.47, 3.65, 0, 0);
 
         // Songle/Sanyou SRD 릴레이 (KiCad Relay_SPDT_SANYOU_SRD_Series_Form_C): 1 COM, 2/5 코일, 3 NO, 4 NC
         var rl = new List<PadDef>
