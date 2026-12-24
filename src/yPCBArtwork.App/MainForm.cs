@@ -84,6 +84,7 @@ public partial class MainForm : Form
         Item(mFile, "Gerber 출력…", (_, _) => ExportGerber(), null, "F9");
         Item(mFile, "조립 파일 (BOM · 부품 좌표) 출력…", (_, _) => ExportAssembly(), "부품 목록(BOM)과 부품 좌표(Pick & Place, CPL) CSV 두 파일. 조립 업체(JLCPCB 등) 형식");
         Item(mFile, "인쇄…", (_, _) => ShowPrint(), "1:1 실제 크기 / 배율 / 용지에 맞춤으로 인쇄 (미리보기)", "Ctrl+P");
+        Item(mFile, "사진처럼 보기 (실물 미리보기)…", (_, _) => ShowPhoto(), "공장에서 나온 보드처럼: 솔더마스크 색, 금도금·납 패드, 흰 실크, 뚫린 구멍. TOP 과 뒤집은 BOTTOM 을 나란히, PNG 저장", "Ctrl+Shift+P");
 
         // ── 편집: 고른 부품에 하는 일 ──
         var mEdit = Menu("편집", "되돌리기, 고른 부품 회전·면·대칭·고정·그룹, 이동 한 칸");
@@ -238,6 +239,8 @@ public partial class MainForm : Form
         menuSide = new ToolStripMenuItem("오른쪽 속성·기능 패널") { CheckOnClick = true, Checked = true, ToolTipText = "선택한 부품·배선·넷의 속성과 자주 쓰는 기능을 화면 오른쪽에 펼쳐 보여 줍니다", ShortcutKeyDisplayString = "F4" };
         menuSide.CheckedChanged += (_, _) => side.Visible = menuSide.Checked;
         mView.DropDownItems.Add(menuSide);
+        MSep(mView);
+        Item(mView, "사진처럼 보기 (실물 미리보기)…", (_, _) => ShowPhoto(), "공장에서 나온 보드처럼 그려 보기 (마스크 색·표면처리 고르기, PNG 저장)", "Ctrl+Shift+P");
         MSep(mView);
         Item(mView, "화면 맞춤", (_, _) => view.Fit(), null, "Home / F");
         Item(mView, "확대", (_, _) => view.ZoomBy(1.25), "고른 것이 없을 때 + 키", "+");
@@ -1271,6 +1274,7 @@ public partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { SaveAs(); return true; }
         if (keyData == (Keys.Control | Keys.O)) { OpenEdfDialog(); return true; }
         if (keyData == (Keys.Control | Keys.P)) { ShowPrint(); return true; }
+        if (keyData == (Keys.Control | Keys.Shift | Keys.P)) { ShowPhoto(); return true; }
         if (keyData == (Keys.Control | Keys.F)) { FindDialog(); return true; }
         // 선택한 부품 화살표 이동: 한 칸(MoveStep), Shift = 0.254mm, Ctrl = 0.0254mm
         if (BoardKeys && !view.ManualMode)
@@ -1369,6 +1373,13 @@ public partial class MainForm : Form
             bmp.Save(png);
         }
         catch (Exception ex) { Log("PNG 저장 실패: " + ex.Message); }
+    }
+    void ShowPhoto()
+    {
+        if (board == null) { stInfo.Text = "먼저 보드를 여세요"; return; }
+        using var f = new PhotoViewForm(board);
+        if (Icon != null) f.Icon = Icon;
+        f.ShowDialog(this);
     }
     void ShowPrint()
     {

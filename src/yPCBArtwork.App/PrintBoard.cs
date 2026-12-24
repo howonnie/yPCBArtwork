@@ -138,7 +138,7 @@ public static class PrintRender
                 }
     }
 
-    static void FillPad(Graphics g, Brush br, double x, double y, double w, double h, PadShape s)
+    internal static void FillPad(Graphics g, Brush br, double x, double y, double w, double h, PadShape s)
     {
         float l = (float)(x - w / 2), t = (float)(y - h / 2);
         if (s == PadShape.Rect) { g.FillRectangle(br, l, t, (float)w, (float)h); return; }

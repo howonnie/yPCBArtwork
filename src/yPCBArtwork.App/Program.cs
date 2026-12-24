@@ -1,13 +1,17 @@
+using YPcb.Core;
 namespace YPcb.App;
 
 static class Program
 {
     // 사용법: yPCBArtwork.exe [파일.edf | 파일.ypcb]
     //         yPCBArtwork.exe --render-sample out.png   (샘플 배선 화면을 PNG 로 저장 후 종료)
+    //         yPCBArtwork.exe --photo 보드.ypcb out.png [green|black|blue|red|white|purple|yellow] [enig|hasl|osp] [top|bottom|both] [px/mm]
+    //             (사진처럼 보기 그림을 PNG 로 저장 후 종료, 창 없음)
     [STAThread]
     static void Main(string[] rawArgs)
     {
         var args = CleanArgs(rawArgs);
+        if (args.Length >= 3 && args[0] == "--photo") { RenderPhoto(args); return; }
         bool render = args.Length == 2 && args[0] == "--render-sample";
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Report(e.Exception, !render);
@@ -22,6 +26,21 @@ static class Program
             Application.Run(form);
         }
         catch (Exception ex) { Report(ex, !render); }
+    }
+
+    static void RenderPhoto(string[] args)
+    {
+        try
+        {
+            var b = Board.Deserialize(File.ReadAllText(args[1]));
+            var o = new PhotoOptions(); double scale = 0;
+            foreach (var a in args.Skip(3))
+                if (!o.TrySet(a) && double.TryParse(a, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) scale = v;
+            if (scale <= 0) scale = PhotoRender.FitScale(b, o, 1.0e7, 40);
+            using var bmp = PhotoRender.Render(b, o, scale);
+            bmp.Save(args[2], System.Drawing.Imaging.ImageFormat.Png);
+        }
+        catch (Exception ex) { Report(ex, false); }
     }
 
     // 일부 실행 방식(8.3 짧은 경로 등)에서는 실행 파일 자신의 경로가 첫 인수로 들어온다 → 제거
