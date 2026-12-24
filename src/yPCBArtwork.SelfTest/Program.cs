@@ -848,6 +848,33 @@ Console.WriteLine("\n[5ab] 아트웍 마무리: 부품 번호 글자 정리 (보
     }
 }
 
+Console.WriteLine("\n[5ad] 부품 실장 3D 모델 (GLB) 내보내기");
+{
+    var gb = Board.Create(nl); Placer.Place(gb, true);
+    int gfi = gb.Components.FindIndex(c => c.Fp.Pads.Count >= 2 && c.Fp.Pads.All(p => p.Smd));
+    gb.FlipSide(gfi >= 0 ? gfi : gb.Components.FindIndex(c => c.Fp.Pads.Count >= 2));
+    var glb = Glb3D.Build(gb, new GlbOptions());
+    uint U32(int o) => BitConverter.ToUInt32(glb, o);
+    bool head = glb.Length > 100 && U32(0) == 0x46546C67u && U32(4) == 2 && U32(8) == glb.Length && U32(16) == 0x4E4F534Au;
+    int jl = (int)U32(12);
+    var js = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Encoding.UTF8.GetString(glb, 20, jl))!;
+    bool bin = U32(20 + jl + 4) == 0x004E4942u && U32(20 + jl) == (uint)js["buffers"]![0]!["byteLength"]!.GetValue<long>();
+    var names = js["nodes"]!.AsArray().Select(n => (string?)n!["name"]).ToHashSet();
+    int bodies = gb.Components.Count(c => names.Contains(c.Ref));
+    bool imgs = js["images"]!.AsArray().Count == 2;
+    // 모든 accessor 가 버퍼 안
+    long blen = js["buffers"]![0]!["byteLength"]!.GetValue<long>();
+    bool inside = js["bufferViews"]!.AsArray().All(v => v!["byteOffset"]!.GetValue<long>() + v!["byteLength"]!.GetValue<long>() <= blen && v!["byteOffset"]!.GetValue<long>() % 4 == 0);
+    // BOTTOM 부품은 보드 아래 (Y < 0)
+    var botRef = gb.Components.First(c => c.Bottom).Ref;
+    int bi = js["nodes"]!.AsArray().Select((n, i) => (n, i)).First(t => (string?)t.n!["name"] == botRef).i;
+    int mi = js["nodes"]![bi]!["mesh"]!.GetValue<int>();
+    bool under = js["meshes"]![mi]!["primitives"]!.AsArray().All(pr => js["accessors"]![pr!["attributes"]!["POSITION"]!.GetValue<int>()]!["max"]![1]!.GetValue<float>() <= (gfi >= 0 ? 0.0001f : 0.003f));
+    var bare = Glb3D.Build(gb, new GlbOptions { Components = false });
+    Check(head && bin && imgs && inside && under && bodies == gb.Components.Count(c => c.Fp.Pads.Count > 0) && bare.Length < glb.Length,
+        $"[5ad] GLB {glb.Length / 1024} KB: 머리 {head}, BIN {bin}, 그림 2 {imgs}, 버퍼 안 {inside}, 부품 노드 {bodies}/{gb.Components.Count}, BOTTOM 부품 아래 {under}, 맨 보드 {bare.Length / 1024} KB");
+}
+
 Console.WriteLine("\n[5u] 부품 TOP ↔ BOTTOM 뒤집기");
 {
     var fb = Board.Create(nl); Placer.Place(fb, true);

@@ -85,6 +85,7 @@ public partial class MainForm : Form
         Item(mFile, "조립 파일 (BOM · 부품 좌표) 출력…", (_, _) => ExportAssembly(), "부품 목록(BOM)과 부품 좌표(Pick & Place, CPL) CSV 두 파일. 조립 업체(JLCPCB 등) 형식");
         Item(mFile, "인쇄…", (_, _) => ShowPrint(), "1:1 실제 크기 / 배율 / 용지에 맞춤으로 인쇄 (미리보기)", "Ctrl+P");
         Item(mFile, "사진처럼 보기 (실물 미리보기)…", (_, _) => ShowPhoto(), "공장에서 나온 보드처럼: 솔더마스크 색, 금도금·납 패드, 흰 실크, 뚫린 구멍. TOP 과 뒤집은 BOTTOM 을 나란히, PNG 저장", "Ctrl+Shift+P");
+        Item(mFile, "3D 모델 내보내기 (GLB, 부품 실장)…", (_, _) => ExportGlb(), "보드 + 실장된 부품을 3D 파일(.glb)로: 마스크·패드·실크가 그려진 기판, 칩 R·C·L, IC, 커넥터, 전해 콘덴서 … Windows 3D 뷰어·Blender·기구 CAD 에서 열림", "Ctrl+Shift+E");
 
         // ── 편집: 고른 부품에 하는 일 ──
         var mEdit = Menu("편집", "되돌리기, 고른 부품 회전·면·대칭·고정·그룹, 이동 한 칸");
@@ -1275,6 +1276,7 @@ public partial class MainForm : Form
         if (keyData == (Keys.Control | Keys.O)) { OpenEdfDialog(); return true; }
         if (keyData == (Keys.Control | Keys.P)) { ShowPrint(); return true; }
         if (keyData == (Keys.Control | Keys.Shift | Keys.P)) { ShowPhoto(); return true; }
+        if (keyData == (Keys.Control | Keys.Shift | Keys.E)) { ExportGlb(); return true; }
         if (keyData == (Keys.Control | Keys.F)) { FindDialog(); return true; }
         // 선택한 부품 화살표 이동: 한 칸(MoveStep), Shift = 0.254mm, Ctrl = 0.0254mm
         if (BoardKeys && !view.ManualMode)
