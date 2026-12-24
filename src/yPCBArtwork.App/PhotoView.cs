@@ -24,6 +24,8 @@ public class PhotoOptions
     public int Silk;
     /// <summary>0 TOP + BOTTOM 나란히, 1 TOP 만, 2 BOTTOM 만</summary>
     public int Sides;
+    /// <summary>두 면 배치: 0 자동 (가로로 긴 보드는 위아래), 1 나란히(좌우), 2 위아래</summary>
+    public int Layout;
     /// <summary>위 제목(TOP / BOTTOM)과 아래 보드 이름·크기</summary>
     public bool Labels = true;
 
@@ -31,6 +33,7 @@ public class PhotoOptions
     public static readonly string[] FinishNames = { "금도금 (ENIG)", "납 (HASL)", "구리 (OSP)" };
     public static readonly string[] SilkNames = { "자동", "흰색", "검정" };
     public static readonly string[] SideNames = { "TOP + BOTTOM", "TOP 만", "BOTTOM 만" };
+    public static readonly string[] LayoutNames = { "자동", "좌우", "위아래" };
 
     public bool BlackSilk => Silk == 2 || Silk == 0 && (Mask == MaskColor.White || Mask == MaskColor.Yellow);
 
@@ -46,6 +49,8 @@ public class PhotoOptions
         if (w is "top") { Sides = 1; return true; }
         if (w is "bottom" or "bot") { Sides = 2; return true; }
         if (w is "both") { Sides = 0; return true; }
+        if (w is "horizontal" or "좌우") { Layout = 1; return true; }
+        if (w is "vertical" or "위아래") { Layout = 2; return true; }
         if (w is "whitesilk") { Silk = 1; return true; }
         if (w is "blacksilk") { Silk = 2; return true; }
         if (w is "nolabels") { Labels = false; return true; }
@@ -57,13 +62,25 @@ public static class PhotoRender
 {
     const double Margin = 4, Gap = 8, Head = 7, Foot = 6;   // mm (그림 둘레 여백, 두 면 사이, 위 제목, 아래 글)
 
+    /// <summary>두 면을 위아래로 놓는가. 자동이면 16:10 화면에 더 크게 들어가는 쪽
+    /// (가로가 세로의 약 1.7배를 넘는 보드는 위아래)</summary>
+    public static bool Vertical(Board b, PhotoOptions o)
+    {
+        if (o.Sides != 0) return false;
+        if (o.Layout != 0) return o.Layout == 2;
+        double Fit((double w, double h) c) => Math.Min(16 / c.w, 10 / c.h);
+        return Fit(CanvasMm(b, o, true)) > Fit(CanvasMm(b, o, false));
+    }
+
     /// <summary>캔버스 크기 (mm)</summary>
-    public static (double w, double h) CanvasMm(Board b, PhotoOptions o)
+    public static (double w, double h) CanvasMm(Board b, PhotoOptions o) => CanvasMm(b, o, Vertical(b, o));
+    static (double w, double h) CanvasMm(Board b, PhotoOptions o, bool vertical)
     {
         int n = o.Sides == 0 ? 2 : 1;
-        double w = 2 * Margin + n * b.Width + (n - 1) * Gap;
-        double h = 2 * Margin + b.Height + (o.Labels ? Head + Foot : 0);
-        return (w, h);
+        double head = o.Labels ? Head : 0, foot = o.Labels ? Foot : 0;
+        if (vertical && n == 2)
+            return (2 * Margin + b.Width, 2 * Margin + 2 * (head + b.Height) + Gap + foot);
+        return (2 * Margin + n * b.Width + (n - 1) * Gap, 2 * Margin + head + b.Height + foot);
     }
 
     /// <summary>화소 수가 maxPixels 를 넘지 않는 가장 큰 배율 (px/mm, 최대 maxScale)</summary>
@@ -103,17 +120,20 @@ public static class PhotoRender
         var (cwMm, chMm) = CanvasMm(b, o);
         int w = Math.Max(16, (int)Math.Ceiling(cwMm * scale)), h = Math.Max(16, (int)Math.Ceiling(chMm * scale));
         float s = (float)scale;
-        double top = Margin + (o.Labels ? Head : 0);
-        // 면별 변환 (mm → 화소). BOTTOM 은 좌우 뒤집기 (아래에서 본 모습)
-        var sides = new List<(int side, Matrix m, double x0)>();
-        double x = Margin;
+        double head = o.Labels ? Head : 0;
+        bool vert = Vertical(b, o);
+        // 면별 변환 (mm → 화소). BOTTOM 은 좌우 뒤집기 (아래에서 본 모습). 위아래 배치면 BOTTOM 을 TOP 아래에
+        var sides = new List<(int side, Matrix m, double x0, double y0)>();
+        double x = Margin, y0 = Margin;
         foreach (int sd in o.Sides switch { 1 => new[] { 0 }, 2 => new[] { 1 }, _ => new[] { 0, 1 } })
         {
+            double top = y0 + head;
             var m = sd == 0 ? new Matrix(s, 0, 0, s, (float)(x * s), (float)(top * s))
                             : new Matrix(-s, 0, 0, s, (float)((x + b.Width) * s), (float)(top * s));
-            sides.Add((sd, m, x));
-            x += b.Width + Gap;
+            sides.Add((sd, m, x, y0));
+            if (vert) y0 += head + b.Height + Gap; else x += b.Width + Gap;
         }
+        double bottomY = sides.Max(t => t.y0) + head + b.Height;
 
         var pads = b.AllPads();
         double mm = b.Rules.MaskMargin;
@@ -269,10 +289,10 @@ public static class PhotoRender
                 using var f2 = new Font(UiFont(), (float)(2.4 * scale), GraphicsUnit.Pixel);
                 using var tb = new SolidBrush(Color.FromArgb(225, 228, 232));
                 using var gb = new SolidBrush(Color.FromArgb(150, 155, 160));
-                foreach (var (sd, _, x0) in sides)
-                    g.DrawString(sd == 0 ? "TOP" : "BOTTOM (뒤집어 본 모습)", f1, tb, (float)(x0 * scale), (float)(Margin * scale));
+                foreach (var (sd, _, x0, ly) in sides)
+                    g.DrawString(sd == 0 ? "TOP" : "BOTTOM (뒤집어 본 모습)", f1, tb, (float)(x0 * scale), (float)(ly * scale));
                 string info = $"{b.Name}   {b.Width:0.##} x {b.Height:0.##} mm   마스크 {PhotoOptions.MaskNames[(int)o.Mask]} · {PhotoOptions.FinishNames[(int)o.Finish]}   ·   {AppVersion.Title}";
-                g.DrawString(info, f2, gb, (float)(Margin * scale), (float)((top + b.Height + 1.8) * scale));
+                g.DrawString(info, f2, gb, (float)(Margin * scale), (float)((bottomY + 1.8) * scale));
             }
         foreach (var sd in sides) sd.m.Dispose();
         return bmp;
@@ -308,7 +328,7 @@ public static class PhotoRender
     }
 
     /// <summary>면마다 같은 그리기를 흰색으로 → 밝기(0..1) 배열</summary>
-    static float[] Raster(int w, int h, List<(int side, Matrix m, double x0)> sides, Action<Graphics, int> draw)
+    static float[] Raster(int w, int h, List<(int side, Matrix m, double x0, double y0)> sides, Action<Graphics, int> draw)
     {
         using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
@@ -316,7 +336,7 @@ public static class PhotoRender
             g.Clear(Color.Black);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            foreach (var (side, m, _) in sides) { g.Transform = m; cur = m.Elements; draw(g, side); }
+            foreach (var (side, m, _, _) in sides) { g.Transform = m; cur = m.Elements; draw(g, side); }
         }
         var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         var row = new byte[w * 4];
@@ -392,7 +412,7 @@ public class PhotoViewForm : Form
 {
     readonly Board board;
     readonly PhotoOptions o = new();
-    readonly ComboBox cMask, cFinish, cSilk, cSides;
+    readonly ComboBox cMask, cFinish, cSilk, cSides, cLayout;
     readonly PictureBox pic;
     readonly Panel host;
     readonly Label info;
@@ -419,6 +439,8 @@ public class PhotoViewForm : Form
         cFinish = Combo("표면처리", PhotoOptions.FinishNames, 0, "드러난 패드 색: ENIG 금색, HASL 은색, OSP 구리색");
         cSilk = Combo("실크", PhotoOptions.SilkNames, 0, "글자·외곽선 색 (자동: 흰색·노랑 마스크면 검정)");
         cSides = Combo("면", PhotoOptions.SideNames, 0, "BOTTOM 은 보드를 뒤집어 아래에서 본 모습");
+        cLayout = Combo("배치", PhotoOptions.LayoutNames, 0, "TOP + BOTTOM 을 놓는 방향. 자동: 가로로 긴 보드는 위아래, 나머지는 좌우");
+        cLayout.Width = 80;
         var bFit = new Button { Text = "화면 맞춤", AutoSize = true, Margin = new Padding(12, 2, 2, 0) };
         bFit.Click += (_, _) => { zoom = 0; Layout2(); };
         var bSave = new Button { Text = "PNG 저장…", AutoSize = true, Margin = new Padding(4, 2, 2, 0) };
@@ -449,7 +471,7 @@ public class PhotoViewForm : Form
     void ReadOptions()
     {
         o.Mask = (MaskColor)cMask.SelectedIndex; o.Finish = (SurfaceFinish)cFinish.SelectedIndex;
-        o.Silk = cSilk.SelectedIndex; o.Sides = cSides.SelectedIndex;
+        o.Silk = cSilk.SelectedIndex; o.Sides = cSides.SelectedIndex; o.Layout = cLayout.SelectedIndex;
     }
 
     void Rerender()
