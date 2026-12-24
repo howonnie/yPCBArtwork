@@ -5,7 +5,7 @@ static class Program
 {
     // 사용법: yPCBArtwork.exe [파일.edf | 파일.ypcb]
     //         yPCBArtwork.exe --render-sample out.png   (샘플 배선 화면을 PNG 로 저장 후 종료)
-    //         yPCBArtwork.exe --photo 보드.ypcb out.png [green|black|blue|red|white|purple|yellow] [enig|hasl|osp] [top|bottom|both] [px/mm]
+    //         yPCBArtwork.exe --photo 보드.ypcb out.png [green|black|blue|red|white|purple|yellow] [enig|hasl|osp] [top|bottom|both] [horizontal|vertical] [px/mm]
     //             (사진처럼 보기 그림을 PNG 로 저장 후 종료, 창 없음)
     [STAThread]
     static void Main(string[] rawArgs)
